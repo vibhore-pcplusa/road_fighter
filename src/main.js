@@ -449,13 +449,17 @@ function getControlKey(x, y) {
     return null;
   }
   if (ui._controlPos) {
+    // Pick the nearest button whose (slightly enlarged) touch area contains the point.
+    let best = null, bestDist = Infinity;
     for (const k of ['up', 'down', 'left', 'right']) {
       const p = ui._controlPos[k];
-      const size = 85;
-      if (Math.hypot(x - p.x, y - p.y) <= size) {
-        return k;
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d <= p.r * 1.2 && d < bestDist) {
+        best = k;
+        bestDist = d;
       }
     }
+    if (best) return best;
   }
   return null;
 }
