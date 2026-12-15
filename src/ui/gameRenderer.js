@@ -179,21 +179,22 @@ export function renderCanvasControls(controlImgs) {
   ctx.textAlign = 'center';
   ctx.fillText(ui.pauseLabel, x + btnW / 2, y + 28);
 
-  const size = 85;
-  const cx = W - 210;
-  const cy = H - 145;
+  // Steering (left/right) is the main action, so those buttons are big.
+  // Up/down (accelerate/brake) are smaller. Radii are stored for hit-testing.
+  const cx = W - 190;
+  const cy = H - 175;
   const positions = {
-    up: { x: cx, y: cy - size },
-    down: { x: cx, y: cy + size },
-    left: { x: cx - size, y: cy },
-    right: { x: cx + size, y: cy }
+    up: { x: cx, y: cy - 110, r: 50 },
+    down: { x: cx, y: cy + 110, r: 50 },
+    left: { x: cx - 105, y: cy, r: 70 },
+    right: { x: cx + 105, y: cy, r: 70 }
   };
   ui._controlPos = positions;
 
   for (const k of ['up', 'down', 'left', 'right']) {
     const img = controlImgs[k];
     const p = positions[k];
-    const radius = size / 1.6;
+    const radius = p.r;
 
     ctx.save();
     
@@ -221,7 +222,7 @@ export function renderCanvasControls(controlImgs) {
 
     // Draw arrows with solid offset shadow instead of blur
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.font = 'bold 38px sans-serif';
+    ctx.font = 'bold ' + Math.round(radius * 0.7) + 'px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const symbols = { up: '▲', down: '▼', left: '◀', right: '▶' };
@@ -233,10 +234,10 @@ export function renderCanvasControls(controlImgs) {
     ctx.restore();
   }
 
-  const bulletCountX = W - 450;
+  const bulletCountX = 270;
   const bulletCountY = H - 70;
   ctx.save();
-  ctx.font = 'bold 56px sans-serif';
+  ctx.font = 'bold 48px sans-serif';
   ctx.textAlign = 'center';
 
   // Draw ammo shadow

@@ -4,7 +4,7 @@ export function spawnTree(state) {
   const side = Math.random() < 0.5 ? 'left' : 'right';
 
   let tree = state.treePool && state.treePool.length ? state.treePool.pop() : null;
-  const xPos = side === 'left' ? -10 + Math.random() * 10 : W - 100 + Math.random() * 10;
+  const xPos = side === 'left' ? -10 + Math.random() * 10 : W - 50 + Math.random() * 10;
   
   if (tree) {
     tree.x = xPos;

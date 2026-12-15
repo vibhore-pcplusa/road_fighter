@@ -349,7 +349,7 @@ export function drawShopPanel() {
       
       // Draw car sprite
       const img = images[car.id];
-      if (img && img.complete) {
+      if (img && img.complete && img.naturalWidth) {
         const scale = 80 / img.height;
         const imgW = img.width * scale;
         const imgH = img.height * scale;
@@ -469,7 +469,7 @@ export function drawShopPanel() {
       
       // Draw driver sprite
       const img = images[driver.id];
-      if (img && img.complete) {
+      if (img && img.complete && img.naturalWidth) {
         const scale = 80 / img.height;
         const imgW = img.width * scale;
         const imgH = img.height * scale;

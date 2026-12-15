@@ -30,10 +30,16 @@ export function drawGameOverOverlay(drawExplosion) {
   ctx.stroke();
   ctx.restore();
 
+  // The name-entry variant needs more room below the header, so it uses tighter header spacing.
+  const entry = ui.showHighScorePrompt;
+  const titleOff = entry ? 72 : 90;
+  const distOff = entry ? 106 : 140;
+  const scoreOff = entry ? 144 : 188;
+
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 54px sans-serif";
-  ctx.fillText("GAME OVER", W / 2, panelY + 95);
+  ctx.fillText("GAME OVER", W / 2, panelY + titleOff);
 
   ctx.fillStyle = "#87CEEB";
   ctx.font = "24px sans-serif";
@@ -43,11 +49,11 @@ export function drawGameOverOverlay(drawExplosion) {
   } else {
     distanceText = "Distance: " + Math.floor(state.distance) + " m";
   }
-  ctx.fillText(distanceText, W / 2, panelY + 119);
+  ctx.fillText(distanceText, W / 2, panelY + distOff);
 
   ctx.fillStyle = "#ffd166";
   ctx.font = "30px sans-serif";
-  ctx.fillText("Final Score: " + state.score, W / 2, panelY + 150);
+  ctx.fillText("Final Score: " + state.score, W / 2, panelY + scoreOff);
 
 
   if (ui.showHighScorePrompt) {
@@ -55,7 +61,7 @@ export function drawGameOverOverlay(drawExplosion) {
   } else {
     ctx.fillStyle = "#dbe7ff";
     ctx.font = "28px sans-serif";
-    ctx.fillText("Tap the button below to race again", W / 2, panelY + 195);
+    ctx.fillText("Tap the button below to race again", W / 2, panelY + 242);
 
     ctx.fillStyle = "#ff5d73";
     ctx.strokeStyle = "#fff";
@@ -71,7 +77,7 @@ export function drawGameOverOverlay(drawExplosion) {
 
   ctx.fillStyle = "#fff";
   ctx.beginPath();
-  ctx.arc(closeX, closeY, 24, 0, Math.PI * 2);
+  ctx.arc(closeX, closeY, 26, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#0d1426";
   ctx.font = "bold 28px sans-serif";
@@ -89,11 +95,11 @@ function drawHighScorePrompt(panelX, panelY, panelW, panelH) {
   const promptHeight = 64;
   const saveX = W / 2 - 160 - 10;
   const cancelX = W / 2 + 10;
-  const promptBtnY = panelY + panelH - 80;
+  const promptBtnY = panelY + panelH - 90; // matches the tap area in main.js
 
   ctx.fillStyle = '#ffd166';
-  ctx.font = '28px sans-serif';
-  ctx.fillText('Congratulations! 🎉 New High Score', W / 2, panelY + 180);
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('Congratulations! 🎉 New High Score', W / 2, panelY + 188);
 
   // Bright input box
   ctx.fillStyle = '#ffffff';

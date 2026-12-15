@@ -1,9 +1,18 @@
+# --- Compression (text assets) ---
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json image/svg+xml
+</IfModule>
+
+# --- JS / CSS: always revalidate, but allow cheap 304 responses (ETag kept) ---
 <FilesMatch "\.(js|css)$">
-    FileETag None
     <IfModule mod_headers.c>
-        Header unset ETag
-        Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
-        Header set Pragma "no-cache"
-        Header set Expires "Wed, 11 Jan 1984 05:00:00 GMT"
+        Header set Cache-Control "no-cache"
+    </IfModule>
+</FilesMatch>
+
+# --- Images and sounds: cache for 30 days (rename the file if you replace one) ---
+<FilesMatch "\.(png|jpg|jpeg|gif|webp|svg|mp3|wav|ico)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "public, max-age=2592000"
     </IfModule>
 </FilesMatch>

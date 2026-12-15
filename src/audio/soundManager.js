@@ -15,11 +15,13 @@ sounds.shoot.volume = 0.3;
 
 const soundPools = {};
 const POOL_SIZE = 5;
+// Looping background music only ever needs one element; fewer copies = less to download/decode.
+const poolSizeFor = (key) => (key === 'bg' ? 1 : POOL_SIZE);
 
 // Initialize pools
 for (const key in sounds) {
   soundPools[key] = [];
-  for (let i = 0; i < POOL_SIZE; i++) {
+  for (let i = 0; i < poolSizeFor(key); i++) {
     const audio = sounds[key].cloneNode();
     audio.volume = sounds[key].volume;
     if (sounds[key].loop) audio.loop = true;
@@ -38,7 +40,7 @@ export function playSound(sound) {
     
     // If all are playing, override one
     if (!audio) {
-      audio = pool[poolIndex % POOL_SIZE];
+      audio = pool[poolIndex % pool.length];
       poolIndex++;
     }
     

@@ -6,10 +6,11 @@ export function drawRoad() {
   ctx.fillStyle = "brown";
   ctx.fillRect(0, 0, W, H);
 
-  const roadW = W * 0.8;
+  // Road is centred with an equal footpath on both sides.
+  const roadW = W * 0.9;
   const roadX = W * 0.05;
   ctx.fillStyle = "gray";
-  ctx.fillRect(roadX, 0, roadW + 30, H);
+  ctx.fillRect(roadX, 0, roadW, H);
 
   ctx.strokeStyle = "#bfbfbf";
   ctx.lineWidth = 6;
@@ -98,21 +99,24 @@ export function drawStartScreen() {
 
 export function drawHUD() {
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
   ctx.fillRect(0, 0, W, 38);
 
-  ctx.fillStyle = "yellow";
-  ctx.font = "30px Arial";
-  ctx.textAlign = "left";
-  ctx.fillText("Lv: " + state.level, 10, 30);
-
-  ctx.fillText("Dist: " + Math.floor(state.distance) + "m", 87, 30);
-
-  ctx.textAlign = "center";
-  ctx.fillText("Speed: " + getSpeedKmh(state.speed) + " km/h", W / 2, 30);
-
-  ctx.textAlign = "right";
-  ctx.fillText("Score: " + state.score, W - 70, 30);
+  // Bold yellow text with a dark outline so it stays readable on any road colour.
+  ctx.font = "bold 30px Arial";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.fillStyle = "#ffe600";
+  const drawText = (text, x, align) => {
+    ctx.textAlign = align;
+    ctx.strokeText(text, x, 30);
+    ctx.fillText(text, x, 30);
+  };
+  drawText("Lv: " + state.level, 10, "left");
+  drawText("Dist: " + Math.floor(state.distance) + "m", 87, "left");
+  drawText("Speed: " + getSpeedKmh(state.speed) + " km/h", W / 2, "center");
+  drawText("Score: " + state.score, W - 70, "right");
   ctx.restore();
 }
 
@@ -138,27 +142,27 @@ export function drawLoadingScreen(pct) {
   ctx.strokeRect(bx, by, bw, bh);
 }
 
-export function drawRotateToPortrait() {
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#050505';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.font = 'bold 42px sans-serif';
-  ctx.fillText('Rotate to Portrait', W / 2, H / 2 - 50);
-  ctx.font = '20px sans-serif';
-  const lines = [
-    'This game works best in portrait mode.',
-    'Please rotate your device back to portrait.'
-  ];
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], W / 2, H / 2 + i * 28 + 10);
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  const boxW = W * 0.85;
-  const boxH = 220;
-  ctx.fillRect((W - boxW) / 2, H / 2 - 110, boxW, boxH);
-  ctx.strokeStyle = '#0af';
+// Brief hint at the start of a run explaining the tap-to-steer zones.
+export function drawSteerHint() {
+  if (!state.running || state.frames > 240) return;
+  const alpha = Math.min(1, (240 - state.frames) / 60) * 0.85;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 3;
-  ctx.strokeRect((W - boxW) / 2, H / 2 - 110, boxW, boxH);
+  ctx.setLineDash([14, 14]);
+  ctx.beginPath();
+  ctx.moveTo(W / 2, 140);
+  ctx.lineTo(W / 2, H - 330);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = 'bold 40px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.7)';
+  ctx.shadowBlur = 6;
+  ctx.fillText('\u25C0  TAP', W * 0.25, H * 0.42);
+  ctx.fillText('TAP  \u25B6', W * 0.75, H * 0.42);
+  ctx.restore();
 }

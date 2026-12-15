@@ -1,6 +1,6 @@
 import { state, ui, gameConfig } from './core/state.js';
-import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset } from './core/constants.js';
-import { loadTreeImages, loadSprites, loadControlImages, getAllAssets, getTrees, getImages, getControlImages } from './assets/imageLoader.js';
+import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset, computeLogicalHeight, setLogicalHeight } from './core/constants.js';
+import { loadTreeImages, loadSprites, loadDeferredSprites, loadControlImages, getAllAssets, getTrees, getImages, getControlImages } from './assets/imageLoader.js';
 import { playSound, stopAllActiveSounds, playBgMusic, stopBgMusic } from './audio/soundManager.js';
 import { collides, rectContains } from './utils/collision.js';
 import { clampSpeed, drawRoundedRect, $id, getSpeedKmh } from './utils/helpers.js';
@@ -14,7 +14,7 @@ import { shootBullet, updateBullets, spawnAmmo, updateAmmo } from './game/bullet
 import { spawnTree, updateTrees } from './game/trees.js';
 import { addFloatingText, updateFloatingTexts } from './game/floatingText.js';
 import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
-import { drawRoad, drawStartScreen, drawHUD, drawLoadingScreen, drawRotateToPortrait } from './ui/rendering.js';
+import { drawRoad, drawStartScreen, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
 import { drawGameOverOverlay } from './ui/gameOverScreen.js';
 import { drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel } from './ui/panels.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
@@ -22,7 +22,6 @@ import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/g
 let assetsReady = false;
 let _assetsProgress = 0;
 let _assetsLoadingStuck = false;
-let showRotateToPortrait = false;
 
 const trees = loadTreeImages();
 const images = loadSprites();
@@ -30,14 +29,20 @@ const controlImgs = loadControlImages();
 
 state.player = createPlayer();
 
-function updatePortraitState() {
-  showRotateToPortrait = window.innerWidth > window.innerHeight;
-  ui.toast = showRotateToPortrait ? 'Please rotate back to portrait mode' : null;
+let _overlaysVisible = true;
+function setGameOverlaysVisible(visible) {
+  if (visible === _overlaysVisible) return;
+  _overlaysVisible = visible;
+  const gun = document.getElementById('gunOverlay');
+  if (gun) gun.style.visibility = visible ? 'visible' : 'hidden';
 }
 
-window.addEventListener('resize', updatePortraitState);
-window.addEventListener('orientationchange', updatePortraitState);
-updatePortraitState();
+function setDailyBadge(on) {
+  const t = document.getElementById('settingsToggle');
+  const d = document.querySelector('.quick-action[data-panel="daily"]');
+  if (t) t.classList.toggle('has-reward', on);
+  if (d) d.classList.toggle('has-reward', on);
+}
 
 function drawToastMessage() {
   if (!ui.toast) return;
@@ -88,10 +93,6 @@ function drawToastMessage() {
 }
 
 function render() {
-  if (showRotateToPortrait) {
-    drawRotateToPortrait();
-    return;
-  }
   if (!assetsReady) {
     drawLoadingScreen(_assetsProgress || 0);
     return;
@@ -100,10 +101,15 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   drawRoad();
   renderGameObjects(images, trees, controlImgs);
-  drawHUD();
-  renderCanvasControls(controlImgs);
+  const idleStart = !state.running && state.player.alive;
+  if (!idleStart) {
+    drawHUD();
+    renderCanvasControls(controlImgs);
+  }
+  setGameOverlaysVisible(!idleStart);
+  drawSteerHint();
 
-  if (!state.running && state.player.alive) {
+  if (idleStart) {
     drawStartScreen();
   }
 
@@ -118,7 +124,6 @@ function render() {
 }
 
 function update() {
-  if (showRotateToPortrait) return;
   if (!state.running || state.paused) return;
 
   state.frames++;
@@ -449,13 +454,24 @@ function getControlKey(x, y) {
     return null;
   }
   if (ui._controlPos) {
+    // Pick the nearest button whose (slightly enlarged) touch area contains the point.
+    let best = null, bestDist = Infinity;
     for (const k of ['up', 'down', 'left', 'right']) {
       const p = ui._controlPos[k];
-      const size = 85;
-      if (Math.hypot(x - p.x, y - p.y) <= size) {
-        return k;
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d <= p.r * 1.2 && d < bestDist) {
+        best = k;
+        bestDist = d;
       }
     }
+    if (best) return best;
+  }
+
+  // Tap-to-steer: anywhere else on the screen, the left half steers left and the right half
+  // steers right (the Pause button area is excluded so it stays tappable).
+  const onPauseButton = x < 160 && y < 115;
+  if (!onPauseButton) {
+    return x < W / 2 ? 'left' : 'right';
   }
   return null;
 }
@@ -504,6 +520,7 @@ function handleCanvasPointer(x, y) {
     const loginBtnY = sy + 85;
     if (rectContains(loginBtnX, loginBtnY, loginBtnW, loginBtnH, x, y)) {
       if (claimDailyLogin()) {
+        setDailyBadge(false);
         ui.toast = 'Daily Login Claimed!';
         setTimeout(() => ui.toast = null, 1500);
       }
@@ -1029,6 +1046,14 @@ function setupUI() {
     });
   }
 
+  // Dim the game behind the quick menu while it is open (and keep it in sync however it closes).
+  if (quickMenu) {
+    const wrap = document.getElementById('game-wrap');
+    new MutationObserver(function () {
+      if (wrap) wrap.classList.toggle('menu-open', quickMenu.classList.contains('open'));
+    }).observe(quickMenu, { attributes: true, attributeFilter: ['class'] });
+  }
+
   // Close menu when clicking outside
   document.addEventListener('click', function (e) {
     if (!e.target.closest('.hud-overlay') && quickMenu) {
@@ -1157,6 +1182,7 @@ window.startGame = startGame;
 window.togglePause = togglePause;
 
 preloadAssets().then(() => {
+  loadDeferredSprites();
   setTimeout(function () {
     const stats = loadPlayerStats();
     state.totalCoins = stats.totalCoins;
@@ -1171,11 +1197,13 @@ preloadAssets().then(() => {
     state.bulletsRemaining = state.gunLevel * 10;
 
     const dailyData = checkDailyReset();
-    if (!dailyData.loginClaimed) {
-      ui.panels.daily = true;
-    }
 
     setupUI();
+
+    // Don't cover the start screen with a popup: flag the unclaimed reward on the menu button instead.
+    if (!dailyData.loginClaimed) {
+      setDailyBadge(true);
+    }
     fetchLeaders();
   }, 180);
 });
@@ -1191,11 +1219,25 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function resizeCanvas() {
-  const gameWidth = 720;
-  const gameHeight = 1200;
+  // Re-fit the logical height to the new screen shape (e.g. after rotating the phone), but never
+  // mid-run or while the on-screen keyboard is open, so nothing jumps under the player.
+  if (!state.running && !ui.inputActive) {
+    const wantH = computeLogicalHeight();
+    if (wantH !== canvas.height) {
+      setLogicalHeight(wantH);
+      if (state.player) state.player.y = wantH - 400;
+    }
+  }
+  const gameWidth = canvas.width;
+  const gameHeight = canvas.height;
   const scale = Math.min(window.innerWidth / gameWidth, window.innerHeight / gameHeight);
   canvas.style.width = `${gameWidth * scale}px`;
   canvas.style.height = `${gameHeight * scale}px`;
+  const wrap = document.getElementById('game-wrap');
+  if (wrap) {
+    wrap.style.width = `${gameWidth * scale}px`;
+    wrap.style.height = `${gameHeight * scale}px`;
+  }
 
   // Scale the gun overlay to follow the resolution of the canvas
   const gunOverlay = document.getElementById('gunOverlay');
@@ -1206,6 +1248,7 @@ function resizeCanvas() {
 }
 
 window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', resizeCanvas);
 resizeCanvas();
 
 // ==========================================
