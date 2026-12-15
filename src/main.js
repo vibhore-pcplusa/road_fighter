@@ -1,5 +1,5 @@
 import { state, ui, gameConfig } from './core/state.js';
-import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset } from './core/constants.js';
+import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset, computeLogicalHeight, setLogicalHeight } from './core/constants.js';
 import { loadTreeImages, loadSprites, loadDeferredSprites, loadControlImages, getAllAssets, getTrees, getImages, getControlImages } from './assets/imageLoader.js';
 import { playSound, stopAllActiveSounds, playBgMusic, stopBgMusic } from './audio/soundManager.js';
 import { collides, rectContains } from './utils/collision.js';
@@ -14,7 +14,7 @@ import { shootBullet, updateBullets, spawnAmmo, updateAmmo } from './game/bullet
 import { spawnTree, updateTrees } from './game/trees.js';
 import { addFloatingText, updateFloatingTexts } from './game/floatingText.js';
 import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
-import { drawRoad, drawStartScreen, drawHUD, drawLoadingScreen, drawRotateToPortrait } from './ui/rendering.js';
+import { drawRoad, drawStartScreen, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
 import { drawGameOverOverlay } from './ui/gameOverScreen.js';
 import { drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel } from './ui/panels.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
@@ -22,7 +22,6 @@ import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/g
 let assetsReady = false;
 let _assetsProgress = 0;
 let _assetsLoadingStuck = false;
-let showRotateToPortrait = false;
 
 const trees = loadTreeImages();
 const images = loadSprites();
@@ -44,15 +43,6 @@ function setDailyBadge(on) {
   if (t) t.classList.toggle('has-reward', on);
   if (d) d.classList.toggle('has-reward', on);
 }
-
-function updatePortraitState() {
-  showRotateToPortrait = window.innerWidth > window.innerHeight;
-  ui.toast = showRotateToPortrait ? 'Please rotate back to portrait mode' : null;
-}
-
-window.addEventListener('resize', updatePortraitState);
-window.addEventListener('orientationchange', updatePortraitState);
-updatePortraitState();
 
 function drawToastMessage() {
   if (!ui.toast) return;
@@ -103,10 +93,6 @@ function drawToastMessage() {
 }
 
 function render() {
-  if (showRotateToPortrait) {
-    drawRotateToPortrait();
-    return;
-  }
   if (!assetsReady) {
     drawLoadingScreen(_assetsProgress || 0);
     return;
@@ -121,6 +107,7 @@ function render() {
     renderCanvasControls(controlImgs);
   }
   setGameOverlaysVisible(!idleStart);
+  drawSteerHint();
 
   if (idleStart) {
     drawStartScreen();
@@ -137,7 +124,6 @@ function render() {
 }
 
 function update() {
-  if (showRotateToPortrait) return;
   if (!state.running || state.paused) return;
 
   state.frames++;
@@ -479,6 +465,13 @@ function getControlKey(x, y) {
       }
     }
     if (best) return best;
+  }
+
+  // Tap-to-steer: anywhere else on the screen, the left half steers left and the right half
+  // steers right (the Pause button area is excluded so it stays tappable).
+  const onPauseButton = x < 160 && y < 115;
+  if (!onPauseButton) {
+    return x < W / 2 ? 'left' : 'right';
   }
   return null;
 }
@@ -1226,6 +1219,15 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function resizeCanvas() {
+  // Re-fit the logical height to the new screen shape (e.g. after rotating the phone), but never
+  // mid-run or while the on-screen keyboard is open, so nothing jumps under the player.
+  if (!state.running && !ui.inputActive) {
+    const wantH = computeLogicalHeight();
+    if (wantH !== canvas.height) {
+      setLogicalHeight(wantH);
+      if (state.player) state.player.y = wantH - 400;
+    }
+  }
   const gameWidth = canvas.width;
   const gameHeight = canvas.height;
   const scale = Math.min(window.innerWidth / gameWidth, window.innerHeight / gameHeight);
@@ -1246,6 +1248,7 @@ function resizeCanvas() {
 }
 
 window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', resizeCanvas);
 resizeCanvas();
 
 // ==========================================
