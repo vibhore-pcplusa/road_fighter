@@ -30,6 +30,21 @@ const controlImgs = loadControlImages();
 
 state.player = createPlayer();
 
+let _overlaysVisible = true;
+function setGameOverlaysVisible(visible) {
+  if (visible === _overlaysVisible) return;
+  _overlaysVisible = visible;
+  const gun = document.getElementById('gunOverlay');
+  if (gun) gun.style.visibility = visible ? 'visible' : 'hidden';
+}
+
+function setDailyBadge(on) {
+  const t = document.getElementById('settingsToggle');
+  const d = document.querySelector('.quick-action[data-panel="daily"]');
+  if (t) t.classList.toggle('has-reward', on);
+  if (d) d.classList.toggle('has-reward', on);
+}
+
 function updatePortraitState() {
   showRotateToPortrait = window.innerWidth > window.innerHeight;
   ui.toast = showRotateToPortrait ? 'Please rotate back to portrait mode' : null;
@@ -100,10 +115,14 @@ function render() {
   ctx.clearRect(0, 0, W, H);
   drawRoad();
   renderGameObjects(images, trees, controlImgs);
-  drawHUD();
-  renderCanvasControls(controlImgs);
+  const idleStart = !state.running && state.player.alive;
+  if (!idleStart) {
+    drawHUD();
+    renderCanvasControls(controlImgs);
+  }
+  setGameOverlaysVisible(!idleStart);
 
-  if (!state.running && state.player.alive) {
+  if (idleStart) {
     drawStartScreen();
   }
 
@@ -508,6 +527,7 @@ function handleCanvasPointer(x, y) {
     const loginBtnY = sy + 85;
     if (rectContains(loginBtnX, loginBtnY, loginBtnW, loginBtnH, x, y)) {
       if (claimDailyLogin()) {
+        setDailyBadge(false);
         ui.toast = 'Daily Login Claimed!';
         setTimeout(() => ui.toast = null, 1500);
       }
@@ -1033,6 +1053,14 @@ function setupUI() {
     });
   }
 
+  // Dim the game behind the quick menu while it is open (and keep it in sync however it closes).
+  if (quickMenu) {
+    const wrap = document.getElementById('game-wrap');
+    new MutationObserver(function () {
+      if (wrap) wrap.classList.toggle('menu-open', quickMenu.classList.contains('open'));
+    }).observe(quickMenu, { attributes: true, attributeFilter: ['class'] });
+  }
+
   // Close menu when clicking outside
   document.addEventListener('click', function (e) {
     if (!e.target.closest('.hud-overlay') && quickMenu) {
@@ -1175,11 +1203,13 @@ preloadAssets().then(() => {
     state.bulletsRemaining = state.gunLevel * 10;
 
     const dailyData = checkDailyReset();
-    if (!dailyData.loginClaimed) {
-      ui.panels.daily = true;
-    }
 
     setupUI();
+
+    // Don't cover the start screen with a popup: flag the unclaimed reward on the menu button instead.
+    if (!dailyData.loginClaimed) {
+      setDailyBadge(true);
+    }
     fetchLeaders();
   }, 180);
 });

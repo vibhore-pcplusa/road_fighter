@@ -99,13 +99,14 @@ svg {
 }
 
 .quick-action {
-  min-width: 110px;
-  padding: 8px 10px;
+  min-width: 150px;
+  min-height: 44px; /* comfortable touch target */
+  padding: 10px 14px;
   border: 1px solid rgba(255,255,255,0.16);
   border-radius: 999px;
   background: rgba(11, 23, 39, 0.95);
   color: #fff;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   box-shadow: 0 6px 14px rgba(0,0,0,0.22);
   cursor: pointer;
@@ -404,3 +405,32 @@ input[type="text"] { width: 100%; padding: 6px; margin-top: 6px; box-sizing: bor
 .toast.error { color: #ff0000; }
 .toast.success { color: #00aa00; }
 .toast.hidden { display: none !important; }
+
+/* Dim the game while the quick menu is open */
+#game-wrap.menu-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 11;
+}
+
+/* Unclaimed daily reward badge */
+.settings-toggle.has-reward::after,
+.quick-action.has-reward::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ff3b30;
+  border: 2px solid #fff;
+  animation: rewardPulse 1.2s ease-in-out infinite;
+}
+.settings-toggle, .quick-action { position: relative; }
+@keyframes rewardPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
