@@ -1,6 +1,6 @@
 import { state, ui, gameConfig } from './core/state.js';
 import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset } from './core/constants.js';
-import { loadTreeImages, loadSprites, loadControlImages, getAllAssets, getTrees, getImages, getControlImages } from './assets/imageLoader.js';
+import { loadTreeImages, loadSprites, loadDeferredSprites, loadControlImages, getAllAssets, getTrees, getImages, getControlImages } from './assets/imageLoader.js';
 import { playSound, stopAllActiveSounds, playBgMusic, stopBgMusic } from './audio/soundManager.js';
 import { collides, rectContains } from './utils/collision.js';
 import { clampSpeed, drawRoundedRect, $id, getSpeedKmh } from './utils/helpers.js';
@@ -1189,6 +1189,7 @@ window.startGame = startGame;
 window.togglePause = togglePause;
 
 preloadAssets().then(() => {
+  loadDeferredSprites();
   setTimeout(function () {
     const stats = loadPlayerStats();
     state.totalCoins = stats.totalCoins;

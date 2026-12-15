@@ -6,10 +6,11 @@ export function drawRoad() {
   ctx.fillStyle = "brown";
   ctx.fillRect(0, 0, W, H);
 
-  const roadW = W * 0.8;
+  // Road is centred with an equal footpath on both sides.
+  const roadW = W * 0.9;
   const roadX = W * 0.05;
   ctx.fillStyle = "gray";
-  ctx.fillRect(roadX, 0, roadW + 30, H);
+  ctx.fillRect(roadX, 0, roadW, H);
 
   ctx.strokeStyle = "#bfbfbf";
   ctx.lineWidth = 6;

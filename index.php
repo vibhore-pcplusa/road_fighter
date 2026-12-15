@@ -1,3 +1,11 @@
+<?php
+// Version = newest modification time of the CSS/JS, so the browser can cache between deploys
+// (previously time() changed on every request and forced a full re-download each visit).
+$assetVersion = filemtime(__DIR__ . '/style.css');
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/src', FilesystemIterator::SKIP_DOTS)) as $f) {
+    if ($f->getExtension() === 'js') { $assetVersion = max($assetVersion, $f->getMTime()); }
+}
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,8 +14,33 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
 
   <!-- link external stylesheet -->
-  <link rel="stylesheet" href="style.css?v=<?= time() ?>">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="style.css?v=<?= $assetVersion ?>">
+  <!-- Font Awesome only supplies the gun icon: load it without blocking first paint -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer"></noscript>
+
+  <!-- Fetch the ES-module graph in parallel instead of discovering it one import at a time -->
+  <link rel="modulepreload" href="src/assets/imageLoader.js">
+  <link rel="modulepreload" href="src/audio/soundManager.js">
+  <link rel="modulepreload" href="src/core/constants.js">
+  <link rel="modulepreload" href="src/core/state.js">
+  <link rel="modulepreload" href="src/game/bullets.js">
+  <link rel="modulepreload" href="src/game/coins.js">
+  <link rel="modulepreload" href="src/game/floatingText.js">
+  <link rel="modulepreload" href="src/game/gameLoop.js">
+  <link rel="modulepreload" href="src/game/obstacles.js">
+  <link rel="modulepreload" href="src/game/player.js">
+  <link rel="modulepreload" href="src/game/trees.js">
+  <link rel="modulepreload" href="src/ui/gameOverScreen.js">
+  <link rel="modulepreload" href="src/ui/gameRenderer.js">
+  <link rel="modulepreload" href="src/ui/panels.js">
+  <link rel="modulepreload" href="src/ui/rendering.js">
+  <link rel="modulepreload" href="src/utils/collision.js">
+  <link rel="modulepreload" href="src/utils/dailyTracker.js">
+  <link rel="modulepreload" href="src/utils/helpers.js">
+  <link rel="modulepreload" href="src/utils/rpsGame.js">
+  <link rel="modulepreload" href="src/utils/storage.js">
 </head>
 <body>
   <svg preserveAspectRatio="xMidYMid slice" viewBox="10 10 80 80">
@@ -96,6 +129,6 @@
 
   <!-- In-canvas UI will replace the DOM panels and buttons. vibhore-->
 
-<script type="module" src="src/main.js?v=<?= time() ?>"></script>
+<script type="module" src="src/main.js?v=<?= $assetVersion ?>"></script>
 </body>
 </html>

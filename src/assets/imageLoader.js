@@ -7,7 +7,12 @@ const spriteFiles = {
   red: "red_car.png",
   blue: "blue_car.png",
   green: "green_car.png",
-  gadda: "gadda.png",
+  gadda: "gadda.png"
+};
+
+// Only needed in the shop / when a driver is selected: loaded after the game is ready
+// so they don't delay the first screen.
+const deferredSpriteFiles = {
   driver_alex: "drivers/Alex.png",
   driver_gaurav: "drivers/Gaurav.png",
   driver_helina: "drivers/Helina.png",
@@ -34,6 +39,14 @@ export function loadSprites() {
   }
   attachRetryToMycar();
   return images;
+}
+
+export function loadDeferredSprites() {
+  for (const key in deferredSpriteFiles) {
+    if (images[key]) continue;
+    images[key] = new Image();
+    images[key].src = "./assets/" + deferredSpriteFiles[key];
+  }
 }
 
 export function loadControlImages() {
