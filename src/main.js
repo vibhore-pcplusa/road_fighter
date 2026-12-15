@@ -1191,11 +1191,16 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function resizeCanvas() {
-  const gameWidth = 720;
-  const gameHeight = 1200;
+  const gameWidth = canvas.width;
+  const gameHeight = canvas.height;
   const scale = Math.min(window.innerWidth / gameWidth, window.innerHeight / gameHeight);
   canvas.style.width = `${gameWidth * scale}px`;
   canvas.style.height = `${gameHeight * scale}px`;
+  const wrap = document.getElementById('game-wrap');
+  if (wrap) {
+    wrap.style.width = `${gameWidth * scale}px`;
+    wrap.style.height = `${gameHeight * scale}px`;
+  }
 
   // Scale the gun overlay to follow the resolution of the canvas
   const gunOverlay = document.getElementById('gunOverlay');

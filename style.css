@@ -1,6 +1,7 @@
 /* Base layout */
 html, body {
   height: 100%;
+  margin: 0;
   overflow: hidden; /* disable horizontal and vertical scroll */
 }
 
@@ -18,22 +19,23 @@ svg {
 }
 /* Game area */
 #game-wrap {
-  position: relative;
   background: #111;
-  padding: 10px;
-  border-radius: 8px;
-  box-shadow: 0 6px 18px rgba(0,0,0,.6);
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 320px;
+  padding: 0;
+  border-radius: 0;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100vw;   /* initial size; JS (resizeCanvas) sets the exact fitted size */
+  height: 100vh;
+  display: block;
   overflow: hidden;
 }
 
 .hud-overlay {
   position: absolute;
-  top: 74px;
-  right: 14px;
+  top: 46px;
+  right: 10px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -116,8 +118,8 @@ svg {
 
 .gun-overlay {
   position: absolute;
-  bottom: 34px;
-  left: 38px;
+  bottom: 40px;
+  left: 30px;
   z-index: 12;
   pointer-events: auto;
 }
@@ -155,12 +157,14 @@ canvas {
   display: block;
   background: #333;
   border-radius: 4px;
-  width: 100vw; /* fill viewport width */
-  height: 100vh; /* fill viewport height */
+  /* initial size only; JS (resizeCanvas) sets the exact size to keep the 720xH aspect ratio.
+     Never let the canvas start wider than the screen or mobile Chrome zooms the layout out. */
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
   max-height: none;
-  object-fit: cover;
-  transform-origin: top left;
-  margin-top: 40px;
+  margin: 0;
+  border-radius: 0;
   touch-action: none; /* Crucial for smooth native-like dragging */
 }
 
