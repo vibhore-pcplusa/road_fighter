@@ -98,21 +98,24 @@ export function drawStartScreen() {
 
 export function drawHUD() {
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
   ctx.fillRect(0, 0, W, 38);
 
-  ctx.fillStyle = "yellow";
-  ctx.font = "30px Arial";
-  ctx.textAlign = "left";
-  ctx.fillText("Lv: " + state.level, 10, 30);
-
-  ctx.fillText("Dist: " + Math.floor(state.distance) + "m", 87, 30);
-
-  ctx.textAlign = "center";
-  ctx.fillText("Speed: " + getSpeedKmh(state.speed) + " km/h", W / 2, 30);
-
-  ctx.textAlign = "right";
-  ctx.fillText("Score: " + state.score, W - 70, 30);
+  // Bold yellow text with a dark outline so it stays readable on any road colour.
+  ctx.font = "bold 30px Arial";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.fillStyle = "#ffe600";
+  const drawText = (text, x, align) => {
+    ctx.textAlign = align;
+    ctx.strokeText(text, x, 30);
+    ctx.fillText(text, x, 30);
+  };
+  drawText("Lv: " + state.level, 10, "left");
+  drawText("Dist: " + Math.floor(state.distance) + "m", 87, "left");
+  drawText("Speed: " + getSpeedKmh(state.speed) + " km/h", W / 2, "center");
+  drawText("Score: " + state.score, W - 70, "right");
   ctx.restore();
 }
 

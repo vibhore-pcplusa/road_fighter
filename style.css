@@ -74,7 +74,9 @@ svg {
   width: 28px;
   height: 28px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+  /* the icon file has an opaque black background: blend it away and brighten the gear */
+  mix-blend-mode: screen;
+  filter: brightness(2.4) drop-shadow(0 2px 4px rgba(0,0,0,0.5));
   transition: transform 0.4s ease;
 }
 
