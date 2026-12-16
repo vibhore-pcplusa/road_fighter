@@ -39,12 +39,24 @@ export const state = {
   unlockedDrivers: [],
   selectedDriver: null,
   gunLevel: 1,
-  lastRuns: []
+  lastRuns: [],
+  // super powers (see game/powerups.js)
+  powerups: [],
+  shieldFrames: 0,
+  laser: null,
+  missiles: 0,
+  missileShots: [],
+  bursts: [],
+  nextPowerupDistance: 120,
+  lastMissileFrame: -999
 };
 
 export const ui = {
   pauseLabel: 'Pause',
-  panels: { save: false, leaders: false, controls: false, stats: false, shop: false, daily: false },
+  panels: { save: false, leaders: false, controls: false, stats: false, shop: false, daily: false, settings: false },
+  // speedMode: 'auto' (system controls speed) | 'manual' (accelerator + brake)
+  // steerMode: 'lane' (snap lane to lane) | 'free' (move pixel by pixel while held)
+  settings: { speedMode: 'auto', steerMode: 'lane' },
   shopTab: 'cars',
   toast: null,
   touchVisible: false,

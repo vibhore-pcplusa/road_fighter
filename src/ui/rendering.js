@@ -26,11 +26,11 @@ export function drawRoad() {
 }
 
 export function drawStartScreen() {
-  const btnW = 320;
-  const btnH = 70;
+  const btnW = 520;
+  const btnH = 110;
   const btnX = (W - btnW) / 2;
   const easyBtnY = H / 2 + 10;
-  const hardBtnY = easyBtnY + btnH + 20;
+  const hardBtnY = easyBtnY + btnH + 28;
 
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -82,8 +82,8 @@ export function drawStartScreen() {
   ctx.stroke();
 
   ctx.fillStyle = "#fff";
-  ctx.font = "bold 28px sans-serif";
-  ctx.fillText("EASY (Day Only)", W / 2, easyBtnY + btnH/2 + 3);
+  ctx.font = "bold 42px sans-serif";
+  ctx.fillText("EASY (Day Only)", W / 2, easyBtnY + btnH/2 + 2);
 
   // Hard Button
   ctx.fillStyle = "#EA4335";
@@ -92,7 +92,7 @@ export function drawStartScreen() {
   ctx.stroke();
 
   ctx.fillStyle = "#fff";
-  ctx.fillText("HARD (Day/Night)", W / 2, hardBtnY + btnH/2 + 3);
+  ctx.fillText("HARD (Day/Night)", W / 2, hardBtnY + btnH/2 + 2);
 
   ctx.restore();
 }

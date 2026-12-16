@@ -67,6 +67,7 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
           <button class="quick-action" id="rpsGameBtn" data-panel="rps" style="background-color: #388E3C;">Rock Paper Scissors</button>
           <button class="quick-action" data-panel="stats" style="background-color: #1976D2;">Stats</button>
           <button class="quick-action" data-panel="shop" style="background-color: #7B1FA2;">Shop</button>
+          <button class="quick-action" data-panel="settings" style="background-color: #455A64;">Controls Setup</button>
           <button class="quick-action" data-panel="controls" style="background-color: #F57C00;">Help</button>
           <button class="quick-action" data-panel="leaders" style="background-color: #0097A7;">Leaders</button>
           <button class="quick-action" data-panel="share" style="background-color: #C2185B;">Share</button>
@@ -74,6 +75,11 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
     </div>
     <canvas id="game" width="720" height="1200"></canvas> <!-- increased logical canvas default -->
     <!-- All game UI (controls, panels, leaders) rendered inside canvas now -->
+    <div id="missileOverlay" class="missile-overlay" style="display:none">
+      <button id="missileToggle" class="missile-toggle" type="button" aria-label="Fire missile">
+        <span class="missile-icon">🚀</span><span id="missileCount" class="missile-count">0</span>
+      </button>
+    </div>
     <div id="gunOverlay" class="gun-overlay">
       <button id="gunToggle" class="gun-toggle" type="button" aria-label="Shoot">
         <i class="fa-solid fa-gun"></i>

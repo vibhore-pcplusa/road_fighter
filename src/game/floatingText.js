@@ -1,4 +1,4 @@
-export function addFloatingText(state, x, y, text, duration = 1500) {
+export function addFloatingText(state, x, y, text, duration = 1500, color = '#FFD700') {
   let txt = state.textPool && state.textPool.length ? state.textPool.pop() : null;
   if (txt) {
     txt.x = x;
@@ -6,13 +6,15 @@ export function addFloatingText(state, x, y, text, duration = 1500) {
     txt.text = text;
     txt.startTime = Date.now();
     txt.duration = duration;
+    txt.color = color;
   } else {
     txt = {
       x,
       y,
       text,
       startTime: Date.now(),
-      duration
+      duration,
+      color
     };
   }
   state.floatingTexts.push(txt);

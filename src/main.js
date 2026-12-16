@@ -4,19 +4,20 @@ import { loadTreeImages, loadSprites, loadDeferredSprites, loadControlImages, ge
 import { playSound, stopAllActiveSounds, playBgMusic, stopBgMusic } from './audio/soundManager.js';
 import { collides, rectContains } from './utils/collision.js';
 import { clampSpeed, drawRoundedRect, $id, getSpeedKmh } from './utils/helpers.js';
-import { loadLeadersFromStorage, saveLeadersToStorage, addLeaderEntry, loadPlayerStats, savePlayerStats, loadInventory, saveInventory } from './utils/storage.js';
+import { loadSettings, saveSettings, loadLeadersFromStorage, saveLeadersToStorage, addLeaderEntry, loadPlayerStats, savePlayerStats, loadInventory, saveInventory } from './utils/storage.js';
 import { checkDailyReset, loadDailyData, claimDailyLogin, claimDailyMission, canPlayRPS, getRPSPlays, incrementRPSPlays } from './utils/dailyTracker.js';
 import { getCPUChoice, playRPS, RPS_CHOICES, RPS_RESULTS } from './utils/rpsGame.js';
-import { createPlayer, moveLeft, moveRight, updatePlayerPosition } from './game/player.js';
+import { createPlayer, moveLeft, moveRight, steerFree, nearestLane, updatePlayerPosition } from './game/player.js';
 import { spawnObstacle, updateObstacles } from './game/obstacles.js';
 import { spawnCoin, updateCoins } from './game/coins.js';
+import { updatePowerupSystems, launchMissile, destroyObstacle } from './game/powerups.js';
 import { shootBullet, updateBullets, spawnAmmo, updateAmmo } from './game/bullets.js';
 import { spawnTree, updateTrees } from './game/trees.js';
 import { addFloatingText, updateFloatingTexts } from './game/floatingText.js';
 import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
 import { drawRoad, drawStartScreen, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
 import { drawGameOverOverlay } from './ui/gameOverScreen.js';
-import { drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel } from './ui/panels.js';
+import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel } from './ui/panels.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
 
 let assetsReady = false;
@@ -35,6 +36,19 @@ function setGameOverlaysVisible(visible) {
   _overlaysVisible = visible;
   const gun = document.getElementById('gunOverlay');
   if (gun) gun.style.visibility = visible ? 'visible' : 'hidden';
+}
+
+// The missile button only exists while the player is carrying at least one missile.
+let _missileShown = -1;
+function updateMissileButton() {
+  const wrap = document.getElementById('missileOverlay');
+  if (!wrap) return;
+  const n = state.running ? state.missiles : 0;
+  if (n === _missileShown) return;
+  _missileShown = n;
+  wrap.style.display = n > 0 ? 'block' : 'none';
+  const badge = document.getElementById('missileCount');
+  if (badge) badge.textContent = String(n);
 }
 
 function setDailyBadge(on) {
@@ -107,6 +121,7 @@ function render() {
     renderCanvasControls(controlImgs);
   }
   setGameOverlaysVisible(!idleStart);
+  updateMissileButton();
   drawSteerHint();
 
   if (idleStart) {
@@ -123,7 +138,30 @@ function render() {
   drawToastMessage();
 }
 
+// Start screen: keep the road alive with scrolling lines, trees, oncoming cars and potholes.
+let idleFrames = 0;
+function updateIdleAmbient() {
+  idleFrames++;
+  const speed = 5;
+  state.speed = speed;
+  setRoadOffset(getRoadOffset() + speed * 0.8);
+  if (idleFrames % 28 === 0) spawnTree(state);
+  if (idleFrames % 70 === 0) spawnObstacle(state); // spawnObstacle skips a lane that is still busy
+  for (let i = state.trees.length - 1; i >= 0; i--) {
+    state.trees[i].y += speed;
+    if (state.trees[i].y > H + 100) state.trees.splice(i, 1);
+  }
+  for (let i = state.obstacles.length - 1; i >= 0; i--) {
+    const o = state.obstacles[i];
+    o.y += speed;
+    if (o.y > H + 200) state.obstacles.splice(i, 1);
+  }
+}
+
+const MIN_MANUAL_SPEED = 1;
+
 function update() {
+  if (!state.running && state.player.alive) { updateIdleAmbient(); return; }
   if (!state.running || state.paused) return;
 
   state.frames++;
@@ -136,23 +174,26 @@ function update() {
     ui.holdFrames = 0;
   }
 
-  if (ui.activeControls.up) {
-    state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 0.02);
-  } else if (ui.activeControls.down) {
-    state.speedTarget = Math.max(0, state.speedTarget - 0.12);
-  } else {
-    if (state.speedTarget < state.minSpeed) {
-      state.speedTarget = Math.min(state.minSpeed, state.speedTarget + 0.015);
-    } else {
-      state.speedTarget = Math.max(state.minSpeed, state.speedTarget - 0.015);
+  if (ui.settings.speedMode === 'manual') {
+    // Manual: the speed you set is held until you change it (no drifting back on its own).
+    if (ui.activeControls.up) {
+      state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 0.08);
+    } else if (ui.activeControls.down) {
+      state.speedTarget = Math.max(MIN_MANUAL_SPEED, state.speedTarget - 0.2);
     }
+  } else {
+    // Auto: the system sets the pace. Each level raises the base speed (minSpeed) and speed then
+    // climbs smoothly through the level (every 400m) toward the next level's base.
+    const progress = (state.distance % 400) / 400;
+    state.speedTarget = Math.min(state.maxSpeed, state.minSpeed + 1 + 2 * progress);
   }
 
-  if (ui.activeControls.left && ui.holdFrames % 12 === 0) {
-    moveLeft(state, playSound);
-  }
-  if (ui.activeControls.right && ui.holdFrames % 12 === 0) {
-    moveRight(state, playSound);
+  if (ui.settings.steerMode === 'free') {
+    if (ui.activeControls.left || keys['arrowleft'] || keys['a']) steerFree(state, -1);
+    if (ui.activeControls.right || keys['arrowright'] || keys['d']) steerFree(state, 1);
+  } else {
+    if (ui.activeControls.left && ui.holdFrames % 12 === 0) moveLeft(state, playSound);
+    if (ui.activeControls.right && ui.holdFrames % 12 === 0) moveRight(state, playSound);
   }
 
   state.speed += (state.speedTarget - state.speed) * 0.12;
@@ -181,6 +222,7 @@ function update() {
   updateBullets(state);
   updateAmmo(state, collides);
   updateFloatingTexts(state);
+  updatePowerupSystems(state);
 
   state.distance += state.speed * 0.1;
 
@@ -211,8 +253,9 @@ function update() {
   let roadOffset = getRoadOffset();
   setRoadOffset(roadOffset + state.speed * 0.8);
 
-  for (const o of state.obstacles) {
+  for (let oi = state.obstacles.length - 1; oi >= 0; oi--) {
     if (!state.running) break;
+    const o = state.obstacles[oi];
     const objBox = {
       x: o.x,
       y: o.y + o.height / 2,
@@ -227,6 +270,11 @@ function update() {
     };
 
     if (collides(objBox, pBox)) {
+      if (state.shieldFrames > 0) {
+        // shield active: nothing can hurt us, and ramming a car destroys it
+        destroyObstacle(state, oi, o.type === 'car' ? 50 : 10, true);
+        continue;
+      }
       state.player.alive = false;
       state.running = false;
       state.explosion = {
@@ -246,8 +294,9 @@ function update() {
 
 function handleInput() {
   if (!state.running) return;
-  if (keys["arrowup"] || keys["w"]) state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 0.2);
-  if (keys["arrowdown"] || keys["s"]) state.speedTarget = Math.max(0, state.speedTarget - 0.2);
+  if (ui.settings.speedMode !== 'manual') return;
+  if (keys["arrowup"] || keys["w"]) state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 0.08);
+  if (keys["arrowdown"] || keys["s"]) state.speedTarget = Math.max(MIN_MANUAL_SPEED, state.speedTarget - 0.2);
 }
 
 function drawTopmostPanels() {
@@ -256,6 +305,7 @@ function drawTopmostPanels() {
   if (ui.panels.stats) drawStatsPanel();
   if (ui.panels.shop) drawShopPanel();
   if (ui.panels.daily) drawDailyPanel();
+  if (ui.panels.settings) drawSettingsPanel();
 }
 
 function loop() {
@@ -269,6 +319,7 @@ const keys = {};
 
 window.addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === 'm' && e.target.tagName !== 'INPUT') launchMissile(state);
   const isTyping = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
 
   if (!isTyping && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
@@ -278,12 +329,16 @@ window.addEventListener('keydown', e => {
       moveLeft(state, playSound);
       break;
     case "ArrowUp":
-      state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 0.4);
-      playSound("accelerate");
+      if (ui.settings.speedMode === 'manual') {
+        state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 0.4);
+        playSound("accelerate");
+      }
       break;
     case "ArrowDown":
-      state.speedTarget = Math.max(0, state.speedTarget - 0.4);
-      playSound("brake");
+      if (ui.settings.speedMode === 'manual') {
+        state.speedTarget = Math.max(MIN_MANUAL_SPEED, state.speedTarget - 0.4);
+        playSound("brake");
+      }
       break;
     case "ArrowRight":
       moveRight(state, playSound);
@@ -447,7 +502,7 @@ function fetchLeaders() {
 }
 
 function getControlKey(x, y) {
-  if (ui.panels.save || ui.panels.leaders || ui.panels.controls || ui.panels.stats || ui.panels.shop || ui.panels.daily) {
+  if (ui.panels.save || ui.panels.leaders || ui.panels.controls || ui.panels.stats || ui.panels.shop || ui.panels.daily || ui.panels.settings) {
     return null;
   }
   if (!state.running || state.paused) {
@@ -457,6 +512,7 @@ function getControlKey(x, y) {
     // Pick the nearest button whose (slightly enlarged) touch area contains the point.
     let best = null, bestDist = Infinity;
     for (const k of ['up', 'down', 'left', 'right']) {
+      if ((k === 'up' || k === 'down') && ui.settings.speedMode !== 'manual') continue; // hidden in auto mode
       const p = ui._controlPos[k];
       const d = Math.hypot(x - p.x, y - p.y);
       if (d <= p.r * 1.2 && d < bestDist) {
@@ -476,13 +532,34 @@ function getControlKey(x, y) {
   return null;
 }
 
+function applySetting(key, value) {
+  ui.settings[key] = value;
+  saveSettings(ui.settings);
+  if (key === 'steerMode' && value === 'lane' && state.player) {
+    // leaving free steering: snap to the nearest lane
+    state.player.lane = nearestLane(state.player.x);
+    state.player.targetX = lanes[state.player.lane];
+  }
+  if (key === 'speedMode') {
+    ui.activeControls.up = false;
+    ui.activeControls.down = false;
+  }
+}
+
 function handleCanvasPointer(x, y) {
+  if (ui.panels.settings) {
+    const hit = settingsHitTest(x, y);
+    if (hit === 'close') { ui.panels.settings = false; ui.inputActive = false; }
+    else if (hit) applySetting(hit.key, hit.value);
+    return;
+  }
+
   if (ui.panels.leaders) {
-    const w = 560, h = 550;
+    const { w, h } = LEADERS_PANEL;
     const sx = (W - w) / 2, sy = (H - h) / 2;
-    const closeX = sx + w - 40;
-    const closeY = sy + 16;
-    if (rectContains(closeX - 32, closeY - 32, 64, 64, x, y) || !rectContains(sx, sy, w, h, x, y)) {
+    const closeX = sx + w - 48;
+    const closeY = sy + 48;
+    if (rectContains(closeX - 40, closeY - 40, 80, 80, x, y) || !rectContains(sx, sy, w, h, x, y)) {
       ui.panels.leaders = false;
       ui.inputActive = false;
     }
@@ -493,8 +570,8 @@ function handleCanvasPointer(x, y) {
     const w = 560, h = 660; // increased height
     const sx = (W - w) / 2, sy = (H - h) / 2 - 100; // moved up
     const closeX = sx + w - 40;
-    const closeY = sy + 16;
-    if (rectContains(closeX - 32, closeY - 32, 64, 64, x, y) || !rectContains(sx, sy, w, h, x, y)) {
+    const closeY = sy + 40;
+    if (rectContains(closeX - 36, closeY - 36, 72, 72, x, y) || !rectContains(sx, sy, w, h, x, y)) {
       ui.panels.stats = false;
       ui.inputActive = false;
     }
@@ -551,8 +628,8 @@ function handleCanvasPointer(x, y) {
     const w = 560, h = 660; // Fixed to match panels.js rendering
     const sx = (W - w) / 2, sy = (H - h) / 2;
     const closeX = sx + w - 40;
-    const closeY = sy + 16;
-    if (rectContains(closeX - 32, closeY - 32, 64, 64, x, y)) {
+    const closeY = sy + 40;
+    if (rectContains(closeX - 36, closeY - 36, 72, 72, x, y)) {
       ui.panels.shop = false;
       ui.inputActive = false;
       return;
@@ -683,11 +760,11 @@ function handleCanvasPointer(x, y) {
   }
 
   if (ui.panels.controls) {
-    const w = 520, h = 340;
+    const { w, h } = HELP_PANEL;
     const sx = (W - w) / 2, sy = (H - h) / 2;
-    const closeX = sx + w - 40;
-    const closeY = sy + 16;
-    if (rectContains(closeX - 32, closeY - 32, 64, 64, x, y) || !rectContains(sx, sy, w, h, x, y)) {
+    const closeX = sx + w - 48;
+    const closeY = sy + 48;
+    if (rectContains(closeX - 40, closeY - 40, 80, 80, x, y) || !rectContains(sx, sy, w, h, x, y)) {
       ui.panels.controls = false;
       ui.inputActive = false;
     }
@@ -695,10 +772,10 @@ function handleCanvasPointer(x, y) {
   }
 
   if (!state.running && state.player.alive) {
-    const btnW = 320, btnH = 70;
+    const btnW = 520, btnH = 110;
     const btnX = (W - btnW) / 2;
     const easyBtnY = H / 2 + 10;
-    const hardBtnY = easyBtnY + btnH + 20;
+    const hardBtnY = easyBtnY + btnH + 28;
 
     if (rectContains(btnX, easyBtnY, btnW, btnH, x, y)) {
       startGame('easy');
@@ -971,6 +1048,17 @@ function setupUI() {
     gunToggle.addEventListener('mousedown', fireAction);
   }
 
+  const missileBtn = document.getElementById('missileToggle');
+  if (missileBtn) {
+    const fireMissile = function (e) {
+      e.stopPropagation();
+      if (e.cancelable && e.type === 'touchstart') e.preventDefault();
+      launchMissile(state);
+    };
+    missileBtn.addEventListener('touchstart', fireMissile, { passive: false });
+    missileBtn.addEventListener('mousedown', fireMissile);
+  }
+
   // Settings menu toggle
   const settingsToggle = document.getElementById('settingsToggle');
   const quickMenu = document.getElementById('quickMenu');
@@ -988,11 +1076,19 @@ function setupUI() {
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         const panel = btn.getAttribute('data-panel');
+        if (panel !== 'settings') ui.panels.settings = false;
         if (panel === 'controls') {
           ui.panels.controls = !ui.panels.controls;
           ui.panels.leaders = false;
           ui.panels.stats = false;
           ui.panels.shop = false;
+        } else if (panel === 'settings') {
+          ui.panels.settings = !ui.panels.settings;
+          ui.panels.controls = false;
+          ui.panels.leaders = false;
+          ui.panels.stats = false;
+          ui.panels.shop = false;
+          ui.panels.daily = false;
         } else if (panel === 'leaders') {
           ui.panels.leaders = !ui.panels.leaders;
           ui.panels.controls = false;
@@ -1107,7 +1203,7 @@ function setupUI() {
       } else if (ctrlKey === 'up') {
         state.speedTarget = Math.min(state.maxSpeed, state.speedTarget + 1);
       } else if (ctrlKey === 'down') {
-        state.speedTarget = Math.max(0, state.speedTarget - 1);
+        state.speedTarget = Math.max(MIN_MANUAL_SPEED, state.speedTarget - 1);
       }
       return;
     }
@@ -1188,6 +1284,7 @@ preloadAssets().then(() => {
     state.totalCoins = stats.totalCoins;
     state.lastRuns = stats.lastRuns;
 
+    ui.settings = loadSettings();
     const inv = loadInventory();
     state.unlockedCars = inv.unlockedCars;
     state.selectedCar = inv.selectedCar;

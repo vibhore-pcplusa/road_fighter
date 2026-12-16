@@ -1,5 +1,6 @@
 import { ctx, W, H, getRoadOffset } from '../core/constants.js';
 import { state, ui } from '../core/state.js';
+import { renderPowerups } from './powerupRenderer.js';
 
 export function renderGameObjects(images, trees, controlImgs) {
   for (const tree of state.trees) {
@@ -114,6 +115,8 @@ export function renderGameObjects(images, trees, controlImgs) {
     ctx.restore();
   }
 
+  renderPowerups();
+
   // Day/Night Overlay with Headlights
   if (state.nightMode > 0) {
     ctx.save();
@@ -143,10 +146,14 @@ export function renderGameObjects(images, trees, controlImgs) {
     const offsetY = progress * 40;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = '#FFD700';
+    ctx.fillStyle = t.color || '#FFD700';
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
     ctx.font = 'bold 32px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.strokeText(t.text, t.x, t.y - offsetY);
     ctx.fillText(t.text, t.x, t.y - offsetY);
     ctx.restore();
   }
@@ -192,6 +199,7 @@ export function renderCanvasControls(controlImgs) {
   ui._controlPos = positions;
 
   for (const k of ['up', 'down', 'left', 'right']) {
+    if ((k === 'up' || k === 'down') && ui.settings.speedMode !== 'manual') continue; // auto speed: no pedals
     const img = controlImgs[k];
     const p = positions[k];
     const radius = p.r;

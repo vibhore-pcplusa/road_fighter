@@ -2,6 +2,7 @@ import { gameConfig } from '../core/state.js';
 import { playSound } from '../audio/soundManager.js';
 import { lanes, H } from '../core/constants.js';
 import { incrementMissionProgress } from '../utils/dailyTracker.js';
+import { destroyObstacle } from './powerups.js';
 
 export function shootBullet(state, ui) {
   if (!state.running || state.paused || !state.player.alive) return;
@@ -42,30 +43,24 @@ export function updateBullets(state) {
       continue;
     }
 
+    // Bullets only hit cars (potholes can't be shot) and match on actual x position so they
+    // also work with free steering.
     let hitIndex = -1;
     for (let j = state.obstacles.length - 1; j >= 0; j--) {
       const o = state.obstacles[j];
-      if (o.lane !== b.lane) continue;
-      if (Math.abs(o.y - b.y) < o.height / 2 + 10) {
+      if (o.type !== 'car') continue;
+      if (Math.abs(o.x - b.x) > o.width / 2 + 8) continue;
+      if (b.y > o.y - 10 && b.y < o.y + o.height + 10) {
         hitIndex = j;
         break;
       }
     }
 
     if (hitIndex !== -1) {
-      const hitObj = state.obstacles[hitIndex];
-      if (hitObj.type === 'car') incrementMissionProgress('carsShot');
-      if (hitObj.type === 'oil') incrementMissionProgress('oilDestroyed');
-      
-      const removedObj = state.obstacles.splice(hitIndex, 1)[0];
-      if (!state.obstaclePool) state.obstaclePool = [];
-      state.obstaclePool.push(removedObj);
-
+      destroyObstacle(state, hitIndex, 25, false);
       const removedBullet = state.bullets.splice(i, 1)[0];
       if (!state.bulletPool) state.bulletPool = [];
       state.bulletPool.push(removedBullet);
-
-      state.score += 25;
     }
   }
 }

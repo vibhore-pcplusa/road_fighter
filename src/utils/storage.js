@@ -89,3 +89,26 @@ export function saveInventory(inventory) {
     console.warn('Failed to save inventory', e);
   }
 }
+
+const SETTINGS_KEY = 'rf_settings_v1';
+export const DEFAULT_SETTINGS = { speedMode: 'auto', steerMode: 'lane' };
+
+export function loadSettings() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    return {
+      speedMode: parsed.speedMode === 'manual' ? 'manual' : 'auto',
+      steerMode: parsed.steerMode === 'free' ? 'free' : 'lane'
+    };
+  } catch (e) {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (e) {
+    console.warn('Failed to save settings', e);
+  }
+}

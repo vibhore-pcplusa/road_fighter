@@ -53,7 +53,7 @@ export function updateObstacles(state) {
     const o = state.obstacles[i];
     o.y += state.speed + (state.level - 1) * 0.6;
 
-    if (o.type === 'oil' && Math.abs(o.y - state.player.y) < 100 && o.lane === state.player.lane) {
+    if (o.type === 'oil' && !(state.shieldFrames > 0) && Math.abs(o.y - state.player.y) < 100 && o.lane === state.player.lane) {
       state.player.x += (Math.random() - 0.5) * 6;
     }
 

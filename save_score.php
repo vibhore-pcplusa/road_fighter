@@ -1,6 +1,9 @@
 <?php
 // --- simple debug logger ---
-$logFile = __DIR__ . '/save_score.log';
+// Data lives OUTSIDE the web folder so redeploying the game never overwrites real scores.
+$dataDir = __DIR__ . '/../road_fighter_data';
+if (!is_dir($dataDir)) { @mkdir($dataDir, 0755, true); }
+$logFile = $dataDir . '/save_score.log';
 $rawBody = file_get_contents('php://input');
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 
@@ -49,7 +52,7 @@ if ($name === '') {
 $score = (int)$input['score'];
 
 try {
-    $db = new PDO('sqlite:' . __DIR__ . '/scores.db');
+    $db = new PDO('sqlite:' . $dataDir . '/scores.db');
     $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
     // 🔎 Check if name already exists and fetch old score

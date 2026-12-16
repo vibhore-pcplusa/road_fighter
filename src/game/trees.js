@@ -4,20 +4,22 @@ export function spawnTree(state) {
   const side = Math.random() < 0.5 ? 'left' : 'right';
 
   let tree = state.treePool && state.treePool.length ? state.treePool.pop() : null;
-  const xPos = side === 'left' ? -10 + Math.random() * 10 : W - 50 + Math.random() * 10;
+  // Trees are 75x105. Shifted inward by 25% of their width from the screen edge; left/right mirror each other.
+  const inset = -19 + Math.random() * 10;
+  const xPos = side === 'left' ? inset : W - 75 - inset;
   
   if (tree) {
     tree.x = xPos;
-    tree.y = -80;
-    tree.width = 50;
-    tree.height = 70;
+    tree.y = -110;
+    tree.width = 75;
+    tree.height = 105;
     tree.sprite = `t${Math.floor(Math.random() * 6) + 1}`;
   } else {
     tree = {
       x: xPos,
-      y: -80,
-      width: 50,
-      height: 70,
+      y: -110,
+      width: 75,
+      height: 105,
       sprite: `t${Math.floor(Math.random() * 6) + 1}`
     };
   }
