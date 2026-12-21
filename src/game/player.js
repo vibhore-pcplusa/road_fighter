@@ -18,7 +18,7 @@ export function createPlayer() {
 export function moveLeft(state, playSound) {
   if (ui.settings.steerMode === 'free') return;
   if (!state.running || state.paused || state.gameOver) return;
-  if (playSound) playSound("move", 0.5);
+  // if (playSound) playSound("move", 0.5); // steering sound disabled for now (annoying)
   const p = state.player;
   p.lane = Math.max(0, p.lane - 1);
   p.targetX = lanes[p.lane];
@@ -27,7 +27,7 @@ export function moveLeft(state, playSound) {
 export function moveRight(state, playSound) {
   if (ui.settings.steerMode === 'free') return;
   if (!state.running || state.paused || state.gameOver) return;
-  if (playSound) playSound("move", 0.5);
+  // if (playSound) playSound("move", 0.5); // steering sound disabled for now (annoying)
   const p = state.player;
   p.lane = Math.min(2, p.lane + 1);
   p.targetX = lanes[p.lane];
