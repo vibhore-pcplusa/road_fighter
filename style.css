@@ -205,6 +205,8 @@ body {
   text-shadow: 0 2px 2px #000;
 }
 
+.gun-icon { width: 44px; height: 44px; display: block; transform: scaleX(-1); /* barrel points right */ }
+
 .gun-toggle:active {
   transform: scale(0.9);
   background: rgba(190, 30, 30, 0.95);

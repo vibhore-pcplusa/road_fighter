@@ -510,8 +510,10 @@ function saveScoreByName(name) {
 function fetchLeaders() {
   return fetch('get_scores.php').then(r => r.json()).then(list => {
     state.leaders = list || [];
+    try { saveLeadersToStorage(state.leaders); } catch (e) {}   // remember for offline play
   }).catch(e => {
-    state.leaders = [];
+    // offline: show the last leaderboard we saw instead of an empty one
+    try { state.leaders = loadLeadersFromStorage() || []; } catch (err) { state.leaders = []; }
   });
 }
 

@@ -15,11 +15,6 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
 
   <!-- link external stylesheet -->
   <link rel="stylesheet" href="style.css?v=<?= $assetVersion ?>">
-  <!-- Font Awesome only supplies the gun icon: load it without blocking first paint -->
-  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer"></noscript>
-
   <!-- Fetch the ES-module graph in parallel instead of discovering it one import at a time -->
   <link rel="modulepreload" href="src/assets/imageLoader.js">
   <link rel="modulepreload" href="src/audio/soundManager.js">
@@ -69,7 +64,10 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
     </div>
     <div id="gunOverlay" class="gun-overlay">
       <button id="gunToggle" class="gun-toggle" type="button" aria-label="Shoot">
-        <i class="fa-solid fa-gun"></i>
+        <svg class="gun-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M5 17h45a5 5 0 0 1 5 5v9H36.5l-3.6 4.5H29v12.2a3.8 3.8 0 0 1-3.8 3.8h-6.4A3.8 3.8 0 0 1 15 48.7V31H8a3 3 0 0 1-3-3z"/>
+          <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M31 36.5v4a3.5 3.5 0 0 0 3.5 3.5"/>
+        </svg>
         <span id="gunAmmo" class="gun-ammo">10/10</span>
       </button>
     </div>
@@ -131,5 +129,14 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
   <!-- In-canvas UI will replace the DOM panels and buttons. vibhore-->
 
 <script type="module" src="src/main.js?v=<?= $assetVersion ?>"></script>
+<script>
+  // Offline support: the service worker (sw.php) saves the game on the phone after the first
+  // online visit, so it can open without internet later. Needs https (or localhost).
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.php').catch(function () {});
+    });
+  }
+</script>
 </body>
 </html>
