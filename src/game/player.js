@@ -5,7 +5,7 @@ export function createPlayer() {
   return {
     lane: 1,
     x: lanes[1],
-    y: H - 400,
+    y: H - 450,
     width: 88,
     height: 120,
     targetX: lanes[1],

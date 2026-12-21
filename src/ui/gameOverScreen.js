@@ -2,6 +2,15 @@ import { ctx, W, H } from '../core/constants.js';
 import { drawRoundedRect } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
 
+// Canvas-space rectangle of the name box (the DOM <input> is laid exactly over it).
+export function getNamePromptRect() {
+  const panelW = Math.min(520, W - 40);
+  const panelH = 380;
+  const panelX = (W - panelW) / 2;
+  const panelY = (H - panelH) / 2 - 150;
+  return { x: panelX + 24, y: panelY + 210, w: panelW - 48, h: 64 };
+}
+
 export function drawGameOverOverlay(drawExplosion) {
   const panelW = Math.min(520, W - 40);
   const panelH = 380;

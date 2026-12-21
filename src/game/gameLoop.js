@@ -37,9 +37,7 @@ export function resetToIdleScreen() {
 
   if (ui.hiddenInput) {
     ui.inputActive = false;
-    ui.hiddenInput.style.visibility = 'hidden';
-    ui.hiddenInput.style.clip = 'rect(0,0,0,0)';
-    ui.hiddenInput.style.pointerEvents = 'none';
+    ui.hiddenInput.style.display = 'none';
     ui.hiddenInput.blur();
   }
 }

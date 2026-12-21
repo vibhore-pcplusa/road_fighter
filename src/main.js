@@ -1,11 +1,11 @@
 import { state, ui, gameConfig } from './core/state.js';
-import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset, computeLogicalHeight, setLogicalHeight } from './core/constants.js';
+import { canvas, ctx, W, H, lanes, getRoadOffset, setRoadOffset, computeLogicalHeight, setLogicalHeight, getAvailableArea } from './core/constants.js';
 import { loadTreeImages, loadSprites, loadDeferredSprites, loadControlImages, getAllAssets, getTrees, getImages, getControlImages } from './assets/imageLoader.js';
 import { playSound, stopAllActiveSounds, playBgMusic, stopBgMusic } from './audio/soundManager.js';
 import { collides, rectContains } from './utils/collision.js';
 import { clampSpeed, drawRoundedRect, $id, getSpeedKmh } from './utils/helpers.js';
 import { loadSettings, saveSettings, loadLeadersFromStorage, saveLeadersToStorage, addLeaderEntry, loadPlayerStats, savePlayerStats, loadInventory, saveInventory } from './utils/storage.js';
-import { checkDailyReset, loadDailyData, claimDailyLogin, claimDailyMission, canPlayRPS, getRPSPlays, incrementRPSPlays } from './utils/dailyTracker.js';
+import { checkDailyReset, loadDailyData, getActiveMissions, claimDailyLogin, claimDailyMission, canPlayRPS, getRPSPlays, incrementRPSPlays } from './utils/dailyTracker.js';
 import { getCPUChoice, playRPS, RPS_CHOICES, RPS_RESULTS } from './utils/rpsGame.js';
 import { createPlayer, moveLeft, moveRight, steerFree, nearestLane, updatePlayerPosition } from './game/player.js';
 import { spawnObstacle, updateObstacles } from './game/obstacles.js';
@@ -15,8 +15,8 @@ import { shootBullet, updateBullets, spawnAmmo, updateAmmo } from './game/bullet
 import { spawnTree, updateTrees } from './game/trees.js';
 import { addFloatingText, updateFloatingTexts } from './game/floatingText.js';
 import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
-import { drawRoad, drawStartScreen, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
-import { drawGameOverOverlay } from './ui/gameOverScreen.js';
+import { drawRoad, drawStartScreen, getControlsSetupRect, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
+import { drawGameOverOverlay, getNamePromptRect } from './ui/gameOverScreen.js';
 import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel } from './ui/panels.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
 
@@ -159,6 +159,8 @@ function updateIdleAmbient() {
 }
 
 const MIN_MANUAL_SPEED = 1;
+// Hard cap: 200 km/h (the HUD shows speed * 10), so auto-mode can't ramp up forever.
+const MAX_SPEED_CAP = 20;
 
 function update() {
   if (!state.running && state.player.alive) { updateIdleAmbient(); return; }
@@ -247,7 +249,7 @@ function update() {
     state.level = newLevel;
     state.speed += 0.6;
     state.minSpeed = 2 + (state.level - 1) * 2;
-    state.maxSpeed = 12 + (state.level - 1) * 2;
+    state.maxSpeed = Math.min(MAX_SPEED_CAP, 12 + (state.level - 1) * 2);
   }
 
   let roadOffset = getRoadOffset();
@@ -308,11 +310,23 @@ function drawTopmostPanels() {
   if (ui.panels.settings) drawSettingsPanel();
 }
 
+let _ammoTxt = '';
+function syncGunAmmo() {
+  const el = document.getElementById('gunAmmo');
+  if (!el) return;
+  const t = state.bulletsRemaining + '/' + ((state.gunLevel || 1) * 10);
+  if (t !== _ammoTxt) { _ammoTxt = t; el.textContent = t; }
+}
+
 function loop() {
   requestAnimationFrame(loop);
+  // Rock Paper Scissors covers the whole screen: don't update or redraw the game behind it.
+  if (ui.rpsOpen) return;
   handleInput();
   update();
   render();
+  syncNameInput();
+  syncGunAmmo();
 }
 
 const keys = {};
@@ -581,8 +595,8 @@ function handleCanvasPointer(x, y) {
   if (ui.panels.daily) {
     const w = 620, h = 600;
     const sx = (W - w) / 2, sy = (H - h) / 2;
-    const closeX = sx + w - 40;
-    const closeY = sy + 16;
+    const closeX = sx + w - 44;
+    const closeY = sy + 38;
 
     // Close button or outside click
     if (rectContains(closeX - 32, closeY - 32, 64, 64, x, y) || !rectContains(sx, sy, w, h, x, y)) {
@@ -598,6 +612,7 @@ function handleCanvasPointer(x, y) {
     if (rectContains(loginBtnX, loginBtnY, loginBtnW, loginBtnH, x, y)) {
       if (claimDailyLogin()) {
         setDailyBadge(false);
+        playSound('claim');
         ui.toast = 'Daily Login Claimed!';
         setTimeout(() => ui.toast = null, 1500);
       }
@@ -605,7 +620,7 @@ function handleCanvasPointer(x, y) {
     }
 
     // Check Missions claim buttons
-    const missions = ['carsShot', 'oilDestroyed', 'ammosCollected'];
+    const missions = getActiveMissions(loadDailyData()).map(m => m.id);
     let my = sy + 280;
     for (let m of missions) {
       const mBtnW = 140, mBtnH = 46;
@@ -614,6 +629,7 @@ function handleCanvasPointer(x, y) {
 
       if (rectContains(mBtnX, mBtnY, mBtnW, mBtnH, x, y)) {
         if (claimDailyMission(m)) {
+          playSound('claim');
           ui.toast = 'Mission Reward Claimed!';
           setTimeout(() => ui.toast = null, 1500);
         }
@@ -777,7 +793,11 @@ function handleCanvasPointer(x, y) {
     const easyBtnY = H / 2 + 10;
     const hardBtnY = easyBtnY + btnH + 28;
 
-    if (rectContains(btnX, easyBtnY, btnW, btnH, x, y)) {
+    const cs = getControlsSetupRect();
+    if (rectContains(cs.x, cs.y, cs.w, cs.h, x, y)) {
+      ui.panels.settings = true;
+      playSound('pause');
+    } else if (rectContains(btnX, easyBtnY, btnW, btnH, x, y)) {
       startGame('easy');
     } else if (rectContains(btnX, hardBtnY, btnW, btnH, x, y)) {
       startGame('hard');
@@ -857,6 +877,9 @@ function handleCanvasPointer(x, y) {
   }
 }
 
+// The name box on the game-over popup is a REAL <input> laid exactly over the canvas box.
+// Tapping it focuses it natively, so the keyboard always opens (the old approach focused an
+// off-screen input from a canvas tap, which phones with overlaid system bars often ignored).
 function ensureHiddenTextInput() {
   if (ui.hiddenInput) return ui.hiddenInput;
   const input = document.createElement('input');
@@ -868,68 +891,33 @@ function ensureHiddenTextInput() {
   input.autocorrect = 'off';
   input.autocomplete = 'off';
   input.spellcheck = false;
+  input.enterKeyHint = 'done';
+  input.placeholder = 'Tap here to type your name';
   input.setAttribute('aria-label', 'Save your score name');
-
-  // Match canvas textbox position exactly (centered in viewport)
-  input.style.position = 'fixed';
-  input.style.left = '50%';
-  input.style.top = '50%';
-  input.style.transform = 'translate(-50%, -50%)';
-  input.style.width = '260px';
-  input.style.height = '48px';
-  input.style.fontSize = '18px';
-  input.style.padding = '8px 12px';
-  input.style.fontFamily = 'sans-serif';
-  input.style.opacity = '0';
-  input.style.pointerEvents = 'none';
-  input.style.zIndex = '9999';
-  input.style.backgroundColor = '#ffffff';
-  input.style.color = '#000000';
-  input.style.border = '3px solid #ffd166';
-  input.style.borderRadius = '0px';
-  input.style.boxShadow = 'none';
-  input.style.margin = '0';
-  input.style.padding = '0';
-  input.style.border = 'none';
-  input.style.outline = 'none';
-
-  // Prevent layout shift and keyboard issues
-  input.style.display = 'block';
-  input.style.visibility = 'hidden';
-  input.style.clip = 'rect(0,0,0,0)';
-  input.style.clipPath = 'inset(50%)';
-  input.style.height = '1px';
-  input.style.width = '1px';
-  input.style.overflow = 'hidden';
-  input.style.whiteSpace = 'nowrap';
+  input.style.cssText = 'position:fixed;display:none;box-sizing:border-box;margin:0;z-index:10001;' +
+    'background:#fff;color:#000;border:3px solid #ffd166;border-radius:0;outline:none;' +
+    'font-family:sans-serif;padding:0 12px;touch-action:manipulation;-webkit-appearance:none;appearance:none;';
 
   input.addEventListener('input', function () {
     ui.saveName = input.value.trimStart();
   });
-
-  input.addEventListener('blur', function () {
-    // Refocus if still inputActive
-    if (ui.inputActive) {
-      setTimeout(() => input.focus(), 0);
-    }
-  });
+  input.addEventListener('focus', function () { ui.inputActive = true; });
+  input.addEventListener('blur', function () { ui.inputActive = false; });
 
   input.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
+      e.preventDefault();
       if (!ui.saveName || !ui.saveName.trim()) {
         ui.toast = 'Name cannot be blank';
         setTimeout(() => ui.toast = null, 1400);
-        e.preventDefault();
         return;
       }
       saveScoreByName(ui.saveName || 'Player');
-      ui.inputActive = false;
+      ui.showHighScorePrompt = false;
       input.blur();
-      e.preventDefault();
     } else if (e.key === 'Escape') {
-      ui.inputActive = false;
-      input.blur();
       e.preventDefault();
+      input.blur();
     }
   });
 
@@ -938,79 +926,48 @@ function ensureHiddenTextInput() {
   return input;
 }
 
-function activateSaveNameInput() {
-  ui.inputActive = true;
-  ui.saveName = ui.saveName || '';
-  const input = ensureHiddenTextInput();
-  input.value = ui.saveName;
-
-  // Make input actually usable but keep it off-screen visually
-  input.style.visibility = 'visible';
-  input.style.clip = 'auto';
-  input.style.clipPath = 'none';
-  input.style.height = '44px';
-  input.style.width = '200px';
-  input.style.overflow = 'visible';
-  input.style.whiteSpace = 'normal';
-  input.style.position = 'fixed';
-  input.style.left = '10px';
-  input.style.top = '10px';
-  input.style.zIndex = '10001';
-  input.style.pointerEvents = 'auto';
-
-  // Focus immediately to trigger keyboard (don't move viewport)
-  input.focus();
-  input.select();
-
-  // Helper to cleanup input and restore hidden state
-  const cleanupInput = () => {
-    ui.inputActive = false;
-    input.style.visibility = 'hidden';
-    input.style.clip = 'rect(0,0,0,0)';
-    input.style.clipPath = 'inset(50%)';
-    input.style.height = '1px';
-    input.style.width = '1px';
-    input.style.overflow = 'hidden';
-    input.style.whiteSpace = 'nowrap';
-    input.style.pointerEvents = 'none';
-    input.blur();
-  };
-
-  // Add global keyboard handler for input
-  const handleGlobalKeydown = (e) => {
-    if (!ui.inputActive) return;
-
-    if (e.key === 'Enter') {
-      if (!ui.saveName || !ui.saveName.trim()) {
-        ui.toast = 'Name cannot be blank';
-        setTimeout(() => ui.toast = null, 1400);
-        e.preventDefault();
-        return;
-      }
-      saveScoreByName(ui.saveName || 'Player');
-      cleanupInput();
-      e.preventDefault();
-    } else if (e.key === 'Escape') {
-      cleanupInput();
-      e.preventDefault();
-    } else if (e.key.length === 1) {
-      // Regular character input
-      ui.saveName = (ui.saveName || '') + e.key;
-      input.value = ui.saveName;
-      e.preventDefault();
-    } else if (e.key === 'Backspace') {
-      ui.saveName = (ui.saveName || '').slice(0, -1);
-      input.value = ui.saveName;
-      e.preventDefault();
+// Show/position/hide the name input each frame so it always matches the canvas popup,
+// whatever the screen size, safe-area or orientation.
+let _nameInputKey = '';
+function syncNameInput() {
+  const wantShow = ui.showHighScorePrompt && !state.running &&
+    !Object.values(ui.panels).some(Boolean);
+  if (!wantShow) {
+    if (ui.hiddenInput && ui.hiddenInput.style.display !== 'none') {
+      ui.hiddenInput.style.display = 'none';
+      ui.hiddenInput.blur();
+      ui.inputActive = false;
+      _nameInputKey = '';
     }
-  };
-
-  // Store reference to remove listener later
-  if (window._currentInputHandler) {
-    window.removeEventListener('keydown', window._currentInputHandler);
+    return;
   }
-  window._currentInputHandler = handleGlobalKeydown;
-  window.addEventListener('keydown', handleGlobalKeydown);
+  const input = ensureHiddenTextInput();
+  const cr = canvas.getBoundingClientRect();
+  if (!cr.width) return;
+  const r = getNamePromptRect();
+  const k = cr.width / canvas.width;
+  const left = cr.left + r.x * k, top = cr.top + r.y * k, w = r.w * k, h = r.h * k;
+  const fs = Math.max(16, Math.round(26 * k)); // >=16px stops iOS zooming on focus
+  const key = [left, top, w, h, fs].map(v => Math.round(v)).join(',');
+  if (input.style.display === 'none') {
+    input.style.display = 'block';
+    input.value = ui.saveName || '';
+  }
+  if (key !== _nameInputKey) {
+    _nameInputKey = key;
+    input.style.left = left + 'px';
+    input.style.top = top + 'px';
+    input.style.width = w + 'px';
+    input.style.height = h + 'px';
+    input.style.fontSize = fs + 'px';
+  }
+}
+
+// Fallback: a tap on the canvas box also focuses the input.
+function activateSaveNameInput() {
+  syncNameInput();
+  const input = ensureHiddenTextInput();
+  input.focus();
 }
 
 function setupRPSGame() {
@@ -1032,7 +989,7 @@ function setupUI() {
   // Add a generic click sound to all UI buttons
   document.querySelectorAll('button').forEach(btn => {
     btn.addEventListener('click', () => {
-      if (btn.id !== 'gunToggle') playSound('pause');
+      if (btn.id !== 'gunToggle' && !btn.closest('#rpsOverlay')) playSound('pause');
     });
   });
 
@@ -1322,18 +1279,23 @@ function resizeCanvas() {
     const wantH = computeLogicalHeight();
     if (wantH !== canvas.height) {
       setLogicalHeight(wantH);
-      if (state.player) state.player.y = wantH - 400;
+      if (state.player) state.player.y = wantH - 450;
     }
   }
   const gameWidth = canvas.width;
   const gameHeight = canvas.height;
-  const scale = Math.min(window.innerWidth / gameWidth, window.innerHeight / gameHeight);
+  // Fit inside the free area (inside the status bar / navigation bar), not the raw window.
+  const area = getAvailableArea();
+  const scale = Math.min(area.width / gameWidth, area.height / gameHeight);
   canvas.style.width = `${gameWidth * scale}px`;
   canvas.style.height = `${gameHeight * scale}px`;
   const wrap = document.getElementById('game-wrap');
   if (wrap) {
     wrap.style.width = `${gameWidth * scale}px`;
     wrap.style.height = `${gameHeight * scale}px`;
+    // game-wrap is centred with translate(-50%,-50%): centre it on the free area
+    wrap.style.left = `${area.left + area.width / 2}px`;
+    wrap.style.top = `${area.top + area.height / 2}px`;
   }
 
   // Scale the gun overlay to follow the resolution of the canvas
@@ -1342,10 +1304,12 @@ function resizeCanvas() {
     gunOverlay.style.transformOrigin = 'bottom left';
     gunOverlay.style.transform = `scale(${Math.max(1, scale * 1.5)})`;
   }
+  syncNameInput();
 }
 
 window.addEventListener('resize', resizeCanvas);
-window.addEventListener('orientationchange', resizeCanvas);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
 // ==========================================
@@ -1359,7 +1323,7 @@ function showRPSToast(msg, isError = false) {
   if (!el) return;
   el.textContent = msg;
   el.classList.remove('hidden');
-  el.style.color = isError ? 'red' : '#333';
+  el.style.color = isError ? '#d32f2f' : '#2e7d32';
 
   if (el.timeoutId) clearTimeout(el.timeoutId);
   el.timeoutId = setTimeout(() => {
@@ -1377,56 +1341,96 @@ window.openRPSGame = function () {
 
   if (!overlay) return;
 
+  // Battery saver: pause a running game while Rock Paper Scissors is open. When the player comes
+  // back, the usual RESUME button is waiting in the middle of the screen.
+  if (state.running && !state.paused) togglePause();
+  ui.rpsOpen = true;
+
   overlay.classList.remove('hidden');
   betSelection.classList.remove('hidden');
   arena.classList.add('hidden');
   playAgainBtn.classList.add('hidden');
-
-  // Re-enable and reset bet buttons
-  document.querySelectorAll('.rps-bet-btn').forEach(b => {
-    b.disabled = false;
-    b.classList.remove('selected');
-  });
 
   const playsLeft = 5 - getRPSPlays();
   playsText.textContent = `Plays left today: ${playsLeft}/5`;
   const totalCoinsText = document.getElementById('rpsTotalCoins');
   if (totalCoinsText) totalCoinsText.textContent = `Coins: ${state.totalCoins}`;
 
-  closeBtn.onclick = () => overlay.classList.add('hidden');
+  closeBtn.onclick = () => { overlay.classList.add('hidden'); ui.rpsOpen = false; };
 
-  document.querySelectorAll('.rps-bet-btn').forEach(btn => {
-    btn.onclick = (e) => {
-      if (btn.disabled) return;
-      playSound('move');
-      document.querySelectorAll('.rps-bet-btn').forEach(b => b.disabled = true);
+  // ---- Bet slider (10-coin steps, up to your coins, capped at 10,000) ----
+  const slider = document.getElementById('rpsBetSlider');
+  const valueEl = document.getElementById('rpsBetValue');
+  const placeBtn = document.getElementById('rpsPlaceBet');
+  const chips = document.querySelectorAll('.rps-bet-btn');
+  const STEP = 10, MIN_BET = 10, CAP = 10000;
+  const maxBet = Math.floor(Math.min(state.totalCoins, CAP) / STEP) * STEP;
+  const canBet = maxBet >= MIN_BET;
 
-      const bet = parseInt(e.target.getAttribute('data-bet'));
-      if (state.totalCoins < bet) {
-        showRPSToast('Not enough coins!', true);
-        document.querySelectorAll('.rps-bet-btn').forEach(b => b.disabled = false);
-        return;
-      }
-      currentRPSBet = bet;
-      document.getElementById('rpsCurrentBet').textContent = bet;
-      state.totalCoins -= bet;
-      if (totalCoinsText) totalCoinsText.textContent = `Coins: ${state.totalCoins}`;
-      savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
+  slider.min = MIN_BET;
+  slider.max = canBet ? maxBet : MIN_BET;
+  slider.step = STEP;
+  slider.disabled = !canBet;
+  placeBtn.disabled = !canBet;
+  document.getElementById('rpsBetMin').textContent = MIN_BET;
+  document.getElementById('rpsBetMax').textContent = canBet ? maxBet : MIN_BET;
 
-      e.target.classList.add('selected');
-      e.target.classList.add('bet-animating');
-      setTimeout(() => {
-        e.target.classList.remove('bet-animating');
-        betSelection.classList.add('hidden');
-        arena.classList.remove('hidden');
-        resetRPSArena();
-      }, 500);
+  const refreshBet = () => {
+    const v = parseInt(slider.value) || MIN_BET;
+    valueEl.textContent = v;
+    document.getElementById('rpsBetWin').textContent = '+' + v;
+    document.getElementById('rpsBetLose').textContent = '-' + v;
+    const pct = (v - slider.min) / Math.max(1, slider.max - slider.min) * 100;
+    slider.style.setProperty('--pct', pct + '%');
+    chips.forEach(c => {
+      const cv = c.dataset.bet === 'max' ? maxBet : parseInt(c.dataset.bet);
+      c.classList.toggle('selected', cv === v);
+    });
+  };
+  slider.value = canBet ? Math.min(100, maxBet) : MIN_BET;
+  slider.oninput = refreshBet;
+  refreshBet();
+  if (!canBet) showRPSToast('You need at least 10 coins to play', true);
+
+  // quick-pick chips just move the slider
+  chips.forEach(btn => {
+    btn.onclick = () => {
+      if (!canBet) return;
+      const want = btn.dataset.bet === 'max' ? maxBet : parseInt(btn.dataset.bet);
+      if (want > maxBet) { showRPSToast('Not enough coins!', true); return; }
+      playSound('rpsSelect');
+      slider.value = want;
+      refreshBet();
     };
   });
 
+  placeBtn.onclick = () => {
+    if (placeBtn.disabled) return;
+    const bet = parseInt(slider.value);
+    if (!bet || state.totalCoins < bet) {
+      showRPSToast('Not enough coins!', true);
+      return;
+    }
+    playSound('rpsBet');
+    placeBtn.disabled = true;
+    currentRPSBet = bet;
+    document.getElementById('rpsCurrentBet').textContent = bet;
+    state.totalCoins -= bet;
+    if (totalCoinsText) totalCoinsText.textContent = `Coins: ${state.totalCoins}`;
+    savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
+
+    betSelection.classList.add('bet-animating');
+    setTimeout(() => {
+      betSelection.classList.remove('bet-animating');
+      betSelection.classList.add('hidden');
+      arena.classList.remove('hidden');
+      resetRPSArena();
+    }, 500);
+  };
+
   document.querySelectorAll('.rps-action-btn').forEach(btn => {
     btn.onclick = (e) => {
-      playSound('move');
+      playSound('rpsSelect');
       document.querySelectorAll('.rps-action-btn').forEach(b => b.disabled = true);
       const playerChoice = parseInt(e.currentTarget.getAttribute('data-choice'));
       playRPSMatch(playerChoice);
@@ -1452,7 +1456,7 @@ function resetRPSArena() {
 
   const resultText = document.getElementById('rpsResultText');
   resultText.textContent = 'VS';
-  resultText.style.color = '#333';
+  resultText.style.color = '#ffd166';
   resultText.classList.remove('win-animating');
 
   document.querySelectorAll('.rps-action-btn').forEach(b => b.disabled = false);
@@ -1475,7 +1479,8 @@ function playRPSMatch(playerChoice) {
   playerEmojiEl.textContent = emojis[playerChoice];
   cpuEmojiEl.textContent = emojis[cpuChoice];
 
-  playSound('shoot'); // Fly sound
+  playSound('rpsShake'); // hands shaking
+  setTimeout(() => playSound('rpsReveal'), 1500);
   playerEmojiEl.classList.add('fly-to-center');
   cpuEmojiEl.classList.add('fly-to-center');
   resultText.textContent = ''; // Clear VS during animation
@@ -1487,18 +1492,18 @@ function playRPSMatch(playerChoice) {
     const result = playRPS(playerChoice, cpuChoice);
 
     if (result === RPS_RESULTS.WIN) {
-      playSound('accelerate');
+      playSound('rpsWin');
       resultText.textContent = `YOU WIN +${currentRPSBet * 2}!`;
       resultText.style.color = '#4CAF50';
       resultText.classList.add('win-animating');
       state.totalCoins += currentRPSBet * 2;
     } else if (result === RPS_RESULTS.DRAW) {
-      playSound('pause');
+      playSound('rpsDraw');
       resultText.textContent = `DRAW! Refunded ${currentRPSBet}`;
       resultText.style.color = '#FF9800';
       state.totalCoins += currentRPSBet;
     } else {
-      playSound('crash');
+      playSound('rpsLose');
       resultText.textContent = `YOU LOSE! -${currentRPSBet}`;
       resultText.style.color = '#F44336';
     }

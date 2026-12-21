@@ -63,6 +63,7 @@ export const ui = {
   saveMessage: '',
   inputActive: false,
   hiddenInput: null,
+  rpsOpen: false,
   quickMenuOpen: false,
   showHighScorePrompt: false,
   highScoreChecked: false,

@@ -2,7 +2,7 @@ import { ctx, W, H } from '../core/constants.js';
 import { drawRoundedRect } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
 import { getImages } from '../assets/imageLoader.js';
-import { loadDailyData, getMissionTarget, getMissionReward, getLoginReward } from '../utils/dailyTracker.js';
+import { loadDailyData, getMissionTarget, getMissionReward, getLoginReward, getActiveMissions } from '../utils/dailyTracker.js';
 
 function getAppVersionText() {
   if (window.appVersion) {
@@ -647,153 +647,203 @@ export function drawDailyPanel() {
   const data = loadDailyData();
   const w = 620, h = 600;
   const x = (W - w) / 2, y = (H - h) / 2;
-  
-  ctx.save();
-  // Panel background
-  ctx.fillStyle = 'rgba(233, 30, 99, 0.95)'; // Pink 500
-  ctx.beginPath();
-  ctx.moveTo(x + 20, y);
-  ctx.lineTo(x + w - 20, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + 20);
-  ctx.lineTo(x + w, y + h - 20);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - 20, y + h);
-  ctx.lineTo(x + 20, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - 20);
-  ctx.lineTo(x, y + 20);
-  ctx.quadraticCurveTo(x, y, x + 20, y);
-  ctx.closePath();
-  ctx.fill();
+  const font = (px, weight = '') => `${weight} ${px}px sans-serif`.trim();
+  const pill = (bx, by, bw, bh, c1, c2, label, textColor, size = 20) => {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    const g = ctx.createLinearGradient(0, by, 0, by + bh);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    drawRoundedRect(ctx, bx, by, bw, bh, bh / 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = textColor;
+    ctx.font = font(size, 'bold');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx + bw / 2, by + bh / 2 + 1);
+  };
 
-  ctx.fillStyle = 'rgba(194, 24, 91, 0.96)'; // Pink 700
-  ctx.fillRect(x + 16, y + 16, w - 32, 56);
-  ctx.fillStyle = '#fff';
-  ctx.font = '32px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('Daily Rewards & Missions', x + 26, y + 48);
-
-  const closeX = x + w - 40;
-  const closeY = y + 16;
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  ctx.beginPath();
-  ctx.arc(closeX, closeY, 16, 0, Math.PI * 2);
+  // dim the game behind the card
+  ctx.fillStyle = 'rgba(4, 2, 14, 0.62)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Card
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 36; ctx.shadowOffsetY = 12;
+  const bg = ctx.createLinearGradient(0, y, 0, y + h);
+  bg.addColorStop(0, '#34195f');
+  bg.addColorStop(1, '#150f2e');
+  ctx.fillStyle = bg;
+  drawRoundedRect(ctx, x, y, w, h, 30);
   ctx.fill();
-  ctx.fillStyle = '#C2185B'; // Pink 700
-  ctx.font = 'bold 22px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('X', closeX, closeY + 8);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)';
+  ctx.lineWidth = 3;
+  drawRoundedRect(ctx, x, y, w, h, 30);
+  ctx.stroke();
+
+  // Header band
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, 30);
+  ctx.clip();
+  const hg = ctx.createLinearGradient(x, y, x + w, y);
+  hg.addColorStop(0, '#ff4f81');
+  hg.addColorStop(1, '#8e24aa');
+  ctx.fillStyle = hg;
+  ctx.fillRect(x, y, w, 76);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(x, y, w, 30);
   ctx.restore();
 
-  // Streak section
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 24px sans-serif';
+  ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(`Daily Login (Streak: Day ${data.streakDay})`, x + 26, y + 110);
-  
+  ctx.fillStyle = '#fff';
+  ctx.font = font(34, 'bold');
+  ctx.fillText('🎁 Daily Rewards', x + 28, y + 30);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = font(18);
+  ctx.fillText('New missions every day. Finish them to earn coins', x + 30, y + 58);
+
+  // Close button
+  const closeX = x + w - 44, closeY = y + 38;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(closeX, closeY, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#c2185b';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(closeX - 7, closeY - 7); ctx.lineTo(closeX + 7, closeY + 7);
+  ctx.moveTo(closeX + 7, closeY - 7); ctx.lineTo(closeX - 7, closeY + 7);
+  ctx.stroke();
+
+  // ---- Login streak card ----
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  drawRoundedRect(ctx, x + 20, y + 88, w - 40, 124, 20);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff';
+  ctx.font = font(24, 'bold');
+  ctx.fillText('Daily Login', x + 40, y + 106);
+  ctx.fillStyle = '#ffd166';
+  ctx.font = font(18, 'bold');
+  ctx.fillText(`🔥 Streak: Day ${data.streakDay}`, x + 40, y + 132);
+
   const loginReward = getLoginReward(data.streakDay);
   const loginBtnW = 160, loginBtnH = 50;
   const loginBtnX = x + w - loginBtnW - 26;
-  const loginBtnY = y + 85;
-
+  const loginBtnY = y + 85; // matches the tap area in main.js (sy + 85)
   if (data.loginClaimed) {
-    ctx.fillStyle = '#4CAF50';
-    drawRoundedRect(ctx, loginBtnX, loginBtnY, loginBtnW, loginBtnH, 8);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Claimed', loginBtnX + loginBtnW / 2, loginBtnY + 32);
+    pill(loginBtnX, loginBtnY, loginBtnW, loginBtnH, '#5fd068', '#2e9e3f', '✓ Claimed', '#fff');
   } else {
-    ctx.fillStyle = '#C2185B'; // Pink 700
-    drawRoundedRect(ctx, loginBtnX, loginBtnY, loginBtnW, loginBtnH, 8);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Claim +${loginReward}`, loginBtnX + loginBtnW / 2, loginBtnY + 32);
+    pill(loginBtnX, loginBtnY, loginBtnW, loginBtnH, '#ffe27a', '#ffb300', `Claim +${loginReward}`, '#3b2300');
   }
 
-  // Draw timeline
-  const timelineY = y + 160;
-  for (let i = 1; i <= 10; i++) {
-    const tx = x + 30 + (i - 1) * 55;
-    ctx.fillStyle = i <= data.streakDay ? '#FFD700' : 'rgba(255,255,255,0.3)';
+  // 10-day timeline
+  const timelineY = y + 176;
+  const step = 54, startX = x + (w - step * 9) / 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(startX, timelineY); ctx.lineTo(startX + step * 9, timelineY);
+  ctx.stroke();
+  if (data.streakDay > 1) {
+    ctx.strokeStyle = '#ffd166';
     ctx.beginPath();
-    ctx.arc(tx, timelineY, 18, 0, Math.PI * 2);
+    ctx.moveTo(startX, timelineY);
+    ctx.lineTo(startX + step * (Math.min(data.streakDay, 10) - 1), timelineY);
+    ctx.stroke();
+  }
+  for (let i = 1; i <= 10; i++) {
+    const tx = startX + (i - 1) * step;
+    const done = i <= data.streakDay;
+    const current = i === data.streakDay;
+    ctx.beginPath();
+    ctx.arc(tx, timelineY, current ? 18 : 15, 0, Math.PI * 2);
+    ctx.fillStyle = done ? '#ffd166' : '#3a2d63';
     ctx.fill();
-    ctx.fillStyle = i <= data.streakDay ? '#000' : '#fff';
-    ctx.font = '14px sans-serif';
+    ctx.lineWidth = current ? 4 : 2;
+    ctx.strokeStyle = current ? '#fff' : (done ? '#ffb300' : 'rgba(255,255,255,0.25)');
+    ctx.stroke();
+    ctx.fillStyle = done ? '#3b2300' : 'rgba(255,255,255,0.75)';
+    ctx.font = font(15, 'bold');
     ctx.textAlign = 'center';
-    ctx.fillText(i.toString(), tx, timelineY + 5);
+    ctx.fillText(done && !current ? '✓' : String(i), tx, timelineY + 1);
   }
 
-  // Divider
-  ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  ctx.fillRect(x + 20, y + 210, w - 40, 2);
-
-  // Missions section
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 24px sans-serif';
+  // ---- Missions ----
   ctx.textAlign = 'left';
-  ctx.fillText('Daily Missions', x + 26, y + 250);
+  ctx.fillStyle = '#fff';
+  ctx.font = font(26, 'bold');
+  ctx.fillText('🎯 Daily Missions', x + 28, y + 246);
 
-  const missions = [
-    { id: 'carsShot', label: 'Shoot Cars' },
-    { id: 'oilDestroyed', label: 'Destroy Oil' },
-    { id: 'ammosCollected', label: 'Collect Ammo' }
-  ];
-
-  const target = getMissionTarget(data.streakDay);
+  const missions = getActiveMissions(data);
   const missionReward = getMissionReward(data.streakDay);
   let my = y + 280;
 
-  for (let m of missions) {
-    const prog = data.missions[m.id].progress;
+  for (const m of missions) {
+    const target = getMissionTarget(data.streakDay, m.id);
+    const prog = Math.min(data.missions[m.id].progress, target);
     const claimed = data.missions[m.id].claimed;
-    
-    ctx.fillStyle = 'rgba(255,255,255,0.15)';
-    ctx.fillRect(x + 26, my, w - 52, 90);
-    
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${m.label} (${prog}/${target})`, x + 40, my + 35);
-    
-    // Progress bar
-    const barW = 350;
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    drawRoundedRect(ctx, x + 40, my + 55, barW, 20, 10);
+    const ready = prog >= target;
+
+    ctx.fillStyle = ready && !claimed ? 'rgba(255, 209, 102, 0.14)' : 'rgba(255,255,255,0.08)';
+    drawRoundedRect(ctx, x + 20, my, w - 40, 90, 20);
     ctx.fill();
-    const fillW = Math.min(prog / target, 1) * barW;
-    ctx.fillStyle = '#4CAF50';
+    ctx.strokeStyle = ready && !claimed ? 'rgba(255, 209, 102, 0.8)' : 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // icon badge
+    ctx.beginPath();
+    ctx.arc(x + 64, my + 45, 28, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fill();
+    ctx.font = font(30);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(m.icon, x + 64, my + 47);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff';
+    ctx.font = font(22, 'bold');
+    ctx.fillText(m.label, x + 108, my + 30);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.font = font(18);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${prog}/${target}`, x + 108 + 270, my + 30);
+
+    // progress bar
+    const barX = x + 108, barY = my + 52, barW = 270, barH = 16;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    drawRoundedRect(ctx, barX, barY, barW, barH, 8);
+    ctx.fill();
+    const fillW = Math.max(0, Math.min(prog / target, 1)) * barW;
     if (fillW > 0) {
-      drawRoundedRect(ctx, x + 40, my + 55, fillW, 20, 10);
+      const pg = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      pg.addColorStop(0, '#7CFF6B');
+      pg.addColorStop(1, '#2ecc71');
+      ctx.fillStyle = pg;
+      drawRoundedRect(ctx, barX, barY, Math.max(fillW, 16), barH, 8);
       ctx.fill();
     }
 
+    // button (same tap area as main.js: x+w-180, my+22, 140x46)
     const mBtnW = 140, mBtnH = 46;
-    const mBtnX = x + w - mBtnW - 40;
-    const mBtnY = my + 22;
-
+    const mBtnX = x + w - mBtnW - 40, mBtnY = my + 22;
     if (claimed) {
-      ctx.fillStyle = '#4CAF50';
-      drawRoundedRect(ctx, mBtnX, mBtnY, mBtnW, mBtnH, 8);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Claimed', mBtnX + mBtnW / 2, mBtnY + 30);
-    } else if (prog >= target) {
-      ctx.fillStyle = '#C2185B'; // Pink 700
-      drawRoundedRect(ctx, mBtnX, mBtnY, mBtnW, mBtnH, 8);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`Claim +${missionReward}`, mBtnX + mBtnW / 2, mBtnY + 30);
+      pill(mBtnX, mBtnY, mBtnW, mBtnH, '#5fd068', '#2e9e3f', '✓ Claimed', '#fff', 19);
+    } else if (ready) {
+      pill(mBtnX, mBtnY, mBtnW, mBtnH, '#ffe27a', '#ffb300', `Claim +${missionReward}`, '#3b2300', 19);
     } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.3)';
-      drawRoundedRect(ctx, mBtnX, mBtnY, mBtnW, mBtnH, 8);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Not Done', mBtnX + mBtnW / 2, mBtnY + 30);
+      pill(mBtnX, mBtnY, mBtnW, mBtnH, 'rgba(255,255,255,0.22)', 'rgba(255,255,255,0.12)', 'In progress', 'rgba(255,255,255,0.8)', 18);
     }
 
     my += 105;

@@ -25,6 +25,20 @@ export function drawRoad() {
   ctx.setLineDash([]);
 }
 
+// "Controls Setup" shortcut shown above the dancing title, half the size of the title box.
+// Returns its rectangle in canvas coordinates (also used for tap detection in main.js).
+export function getControlsSetupRect() {
+  const titleFontSize = 64, boxPadding = 30;
+  ctx.save();
+  ctx.font = `bold ${titleFontSize}px sans-serif`;
+  const boxW = ctx.measureText("ROAD FIGHTER").width + boxPadding * 2;
+  ctx.restore();
+  const boxH = titleFontSize + boxPadding * 2;
+  const titleBoxY = H / 2 - 120 - titleFontSize / 2 - boxPadding;
+  const w = boxW / 2, h = boxH / 2;
+  return { x: (W - w) / 2, y: titleBoxY - 28 - h, w, h };
+}
+
 export function drawStartScreen() {
   const btnW = 520;
   const btnH = 110;
@@ -72,6 +86,33 @@ export function drawStartScreen() {
     ctx.fillText(char, xOffset + ctx.measureText(title.substring(0, i)).width + ctx.measureText(char).width / 2, waveY);
   }
 
+  // Controls Setup shortcut (people often don't know the controls can be changed)
+  {
+    const r = getControlsSetupRect();
+    const pulse = 1 + Math.sin(Date.now() / 350) * 0.025;
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+    ctx.scale(pulse, pulse);
+    const g = ctx.createLinearGradient(0, -r.h / 2, 0, r.h / 2);
+    g.addColorStop(0, "#5c6bc0");
+    g.addColorStop(1, "#303f9f");
+    ctx.fillStyle = g;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, -r.w / 2, -r.h / 2, r.w, r.h, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 26px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🎮 Controls Setup", 0, -9);
+    ctx.font = "16px sans-serif";
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.fillText("Tap to customise", 0, 18);
+    ctx.restore();
+  }
+
   // Easy Button
   ctx.fillStyle = "#00c853";
   drawRoundedRect(ctx, btnX, easyBtnY, btnW, btnH, 20);
@@ -108,15 +149,26 @@ export function drawHUD() {
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(0,0,0,0.85)";
   ctx.fillStyle = "#ffe600";
+  // Icons instead of words ("Lv:", "Dist:", "Speed:", "Score:") keep the bar short and tidy.
   const drawText = (text, x, align) => {
     ctx.textAlign = align;
     ctx.strokeText(text, x, 30);
     ctx.fillText(text, x, 30);
   };
-  drawText("Lv: " + state.level, 10, "left");
-  drawText("Dist: " + Math.floor(state.distance) + "m", 87, "left");
-  drawText("Speed: " + getSpeedKmh(state.speed) + " km/h", W / 2, "center");
-  drawText("Score: " + state.score, W - 70, "right");
+  const item = (icon, value, x, align) => {
+    ctx.textAlign = "left";
+    const iconW = 40;
+    if (align === "right") {
+      const vw = ctx.measureText(value).width;
+      x = x - vw - iconW;
+    }
+    ctx.fillText(icon, x, 30);             // emoji icon (no outline)
+    drawText(value, x + iconW, "left");
+  };
+  item("⭐", String(state.level), 12, "left");
+  item("📍", Math.floor(state.distance) + "m", 120, "left");
+  item("🏎️", getSpeedKmh(state.speed) + " km/h", 300, "left");
+  item("🏆", String(state.score), W - 14, "right");
   ctx.restore();
 }
 

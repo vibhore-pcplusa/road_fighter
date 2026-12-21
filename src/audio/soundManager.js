@@ -1,3 +1,5 @@
+import { hasSynthSound, playSynth } from './synthSounds.js';
+
 const sounds = {
   accelerate: new Audio("assets/sounds/accelerate.mp3"),
   brake: new Audio("assets/sounds/brake.mp3"),
@@ -32,7 +34,10 @@ for (const key in sounds) {
 let poolIndex = 0;
 
 export function playSound(sound) {
-  if (!soundPools[sound]) return;
+  if (!soundPools[sound]) {
+    if (hasSynthSound(sound)) playSynth(sound);
+    return;
+  }
   try {
     const pool = soundPools[sound];
     // Find an available audio element (paused or ended)

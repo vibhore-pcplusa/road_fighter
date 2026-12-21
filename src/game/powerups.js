@@ -11,7 +11,7 @@ import { playSound } from '../audio/soundManager.js';
 // Time is counted in game frames (60 per second), like the rest of the game.
 export const SHIELD_FRAMES = 600;
 export const MAX_MISSILES = 5;
-const LASER_SPEED = 5;
+const LASER_SPEED = 7.5; // +50% faster sweep up the screen
 const MISSILE_COOLDOWN = 20;
 
 export function resetPowerups(state) {
@@ -47,8 +47,10 @@ export function destroyObstacle(state, index, bonus, big) {
 
 export function spawnPowerup(state) {
   const lane = Math.floor(Math.random() * 3);
-  const r = Math.random();
-  const type = r < 0.35 ? 'shield' : r < 0.65 ? 'laser' : 'missile';
+  // laser pickups are 30% rarer (weight 0.30 -> 0.21); shield/missile weights unchanged
+  const wShield = 0.35, wLaser = 0.30 * 0.7, wMissile = 0.35;
+  const r = Math.random() * (wShield + wLaser + wMissile);
+  const type = r < wShield ? 'shield' : r < wShield + wLaser ? 'laser' : 'missile';
   state.powerups.push({ lane, x: lanes[lane], y: -60, r: 46, type });
 }
 
@@ -64,6 +66,7 @@ export function launchMissile(state) {
 
 function collect(state, pu) {
   const p = state.player;
+  incrementMissionProgress(pu.type === 'shield' ? 'shieldsCollected' : pu.type === 'laser' ? 'lasersCollected' : 'missilesCollected');
   if (pu.type === 'shield') {
     state.shieldFrames = SHIELD_FRAMES;
     addFloatingText(state, pu.x, pu.y, 'SHIELD 10s', 1600, '#4fc3f7');
@@ -74,7 +77,7 @@ function collect(state, pu) {
     state.missiles = Math.min(MAX_MISSILES, state.missiles + 1);
     addFloatingText(state, pu.x, pu.y, 'MISSILE +1', 1600, '#81c784');
   }
-  playSound('accelerate');
+  playSound(pu.type); // shield / laser / missile pickup sounds
 }
 
 export function updatePowerupSystems(state) {

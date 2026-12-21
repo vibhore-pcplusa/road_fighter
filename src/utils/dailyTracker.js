@@ -24,6 +24,12 @@ export function loadDailyData() {
     if (!parsed.missions) {
       parsed.missions = createDefaultMissions();
     }
+    for (const m of MISSION_POOL) {
+      if (!parsed.missions[m.id]) parsed.missions[m.id] = { progress: 0, claimed: false };
+    }
+    if (!Array.isArray(parsed.missionIds)) {
+      parsed.missionIds = pickMissionIds(parsed.lastDate || getTodayString());
+    }
     if (typeof parsed.rpsPlaysToday !== 'number') {
       parsed.rpsPlaysToday = 0;
     }
@@ -39,12 +45,37 @@ export function saveDailyData(data) {
   } catch(e) {}
 }
 
+// Every mission the game can offer. Each day 3 of these are picked (see pickMissionIds).
+export const MISSION_POOL = [
+  { id: 'carsShot', label: 'Shoot Cars', icon: '🔫' },
+  { id: 'oilDestroyed', label: 'Destroy Oil', icon: '🛢️' },
+  { id: 'ammosCollected', label: 'Collect Ammo', icon: '🎯' },
+  { id: 'shieldsCollected', label: 'Collect Shields', icon: '🛡️', powerup: true },
+  { id: 'lasersCollected', label: 'Collect Lasers', icon: '⚡', powerup: true },
+  { id: 'missilesCollected', label: 'Collect Missiles', icon: '🚀', powerup: true }
+];
+
+// Same date => same 3 missions all day (and on every device); a different mix each day.
+// One power-up mission is always included so the new power-ups get used.
+export function pickMissionIds(dateStr) {
+  let seed = 0;
+  for (const ch of dateStr) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const power = shuffle(MISSION_POOL.filter(m => m.powerup));
+  const basic = shuffle(MISSION_POOL.filter(m => !m.powerup));
+  return shuffle([power[0], basic[0], basic[1]]).map(m => m.id);
+}
+
+export function getActiveMissions(data) {
+  const ids = data.missionIds || pickMissionIds(data.lastDate || getTodayString());
+  return ids.map(id => MISSION_POOL.find(m => m.id === id)).filter(Boolean);
+}
+
 function createDefaultMissions() {
-  return {
-    carsShot: { progress: 0, claimed: false },
-    oilDestroyed: { progress: 0, claimed: false },
-    ammosCollected: { progress: 0, claimed: false }
-  };
+  const o = {};
+  for (const m of MISSION_POOL) o[m.id] = { progress: 0, claimed: false };
+  return o;
 }
 
 function createDefaultDailyData() {
@@ -53,6 +84,7 @@ function createDefaultDailyData() {
     streakDay: 1,
     loginClaimed: false,
     missions: createDefaultMissions(),
+    missionIds: pickMissionIds(getTodayString()),
     rpsPlaysToday: 0
   };
 }
@@ -74,14 +106,17 @@ export function checkDailyReset() {
     data.lastDate = today;
     data.loginClaimed = false;
     data.missions = createDefaultMissions();
+    data.missionIds = pickMissionIds(today);
     data.rpsPlaysToday = 0;
     saveDailyData(data);
   }
   return data;
 }
 
-export function getMissionTarget(streakDay) {
-  return streakDay * 5;
+// Power-ups appear far less often than cars/oil/ammo, so their targets are much smaller.
+export function getMissionTarget(streakDay, id) {
+  const def = MISSION_POOL.find(m => m.id === id);
+  return def && def.powerup ? streakDay + 2 : streakDay * 5;
 }
 
 export function getMissionReward(streakDay) {
@@ -108,7 +143,7 @@ export function claimDailyLogin() {
 
 export function claimDailyMission(type) {
   const data = loadDailyData();
-  const target = getMissionTarget(data.streakDay);
+  const target = getMissionTarget(data.streakDay, type);
   const mission = data.missions[type];
   
   if (!mission || mission.claimed || mission.progress < target) {
@@ -128,7 +163,7 @@ export function incrementMissionProgress(type) {
   const data = loadDailyData();
   if (!data.missions[type]) return;
   
-  const target = getMissionTarget(data.streakDay);
+  const target = getMissionTarget(data.streakDay, type);
   if (data.missions[type].progress < target) {
     data.missions[type].progress++;
     saveDailyData(data);

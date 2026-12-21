@@ -3,19 +3,13 @@ html, body {
   height: 100%;
   margin: 0;
   overflow: hidden; /* disable horizontal and vertical scroll */
+  background-color: #000;
 }
 
 body {
     height: 100vh;
     box-sizing: border-box;
-    background-color: #fee440;
-}
-svg {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100vh;
+    background-color: #000;
 }
 /* Game area */
 #game-wrap {
@@ -101,6 +95,11 @@ svg {
 }
 
 .quick-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 230px;
+  text-align: left;
   min-width: 150px;
   min-height: 44px; /* comfortable touch target */
   padding: 10px 14px;
@@ -114,6 +113,8 @@ svg {
   cursor: pointer;
 }
 
+.qa-icon { font-size: 20px; width: 26px; text-align: center; flex: none; }
+
 .quick-action:hover {
   transform: translateX(-2px);
   background: rgba(28, 52, 83, 0.98);
@@ -121,13 +122,14 @@ svg {
 
 .gun-overlay {
   position: absolute;
-  bottom: 40px;
-  left: 30px;
+  bottom: 90px;  /* +50px up */
+  left: 80px;    /* +50px right */
   z-index: 12;
   pointer-events: auto;
 }
 
 .gun-toggle {
+  position: relative;
   width: 67px;
   height: 67px;
   display: flex;
@@ -186,6 +188,21 @@ svg {
 @keyframes missilePulse {
   0%, 100% { box-shadow: 0 0 10px rgba(129,199,132,0.6), 0 8px 20px rgba(0,0,0,0.34); }
   50% { box-shadow: 0 0 26px rgba(129,199,132,1), 0 8px 20px rgba(0,0,0,0.34); }
+}
+
+.gun-ammo {
+  position: absolute;
+  top: -24px;
+  left: 62%;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: rgba(0,0,0,0.6);
+  color: #FFD700;
+  font: bold 20px sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 2px 2px #000;
 }
 
 .gun-toggle:active {
@@ -297,98 +314,154 @@ input[type="text"] { width: 100%; padding: 6px; margin-top: 6px; box-sizing: bor
 /* RPS Overlay styles */
 .rps-overlay {
   position: fixed;
-  top: 40px; left: 10px; right: 10px; bottom: 70px;
-  border-radius: 20px;
-  background: #F1F3D5;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+  top: max(env(safe-area-inset-top, 0px), 24px);
+  left: 10px; right: 10px;
+  bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+  max-width: 520px;
+  margin: 0 auto;
+  overflow-y: auto;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 0%, #4a2a86 0%, #25134d 55%, #130b2b 100%);
+  border: 3px solid rgba(255, 209, 102, 0.9);
+  box-shadow: 0 16px 50px rgba(0,0,0,0.7);
   z-index: 20000;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  color: #333; /* Dark text */
+  justify-content: flex-start;
+  padding: 18px 14px 20px;
+  box-sizing: border-box;
+  color: #fff;
   font-family: sans-serif;
 }
-.rps-overlay.hidden { display: none; }
-.rps-header {
-  text-align: center; width: 100%; margin-bottom: 5px;
+.rps-overlay > * { flex-shrink: 0; }
+/* spacers centre the content vertically but still let tall content scroll */
+.rps-overlay::before, .rps-overlay::after { content: ''; flex: 1 1 0; }
+.rps-overlay.hidden, .rps-bet-selection.hidden, .rps-arena.hidden { display: none; }
+.rps-header { text-align: center; width: 100%; margin-bottom: 10px; }
+.rps-header h2 {
+  margin: 6px 0 0 0; font-size: 26px; line-height: 1.25; color: #ffd166;
+  text-shadow: 0 3px 0 rgba(0,0,0,0.35);
 }
-.rps-header h2 { margin: 10px 0 0 0; font-size: 28px; color: #FF9800; }
-.rps-header p { margin: 2px 0 0 0; color: #555; font-size: 16px; }
+.rps-pills { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.rps-pill {
+  padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); color: #fff;
+}
+.rps-pill-coins { background: rgba(255, 209, 102, 0.18); border-color: rgba(255, 209, 102, 0.6); color: #ffd166; }
 .rps-close {
-  position: absolute; top: 15px; right: 15px;
-  background: transparent; border: 2px solid #333; color: #333;
-  width: 40px; height: 40px; border-radius: 50%; font-weight: bold; cursor: pointer;
+  position: absolute; top: 12px; right: 12px;
+  background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.5); color: #fff;
+  width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 16px; font-weight: bold; cursor: pointer;
   z-index: 300;
 }
 
 .rps-toast {
-  background-color: white;
-  color: red; /* Errors */
-  padding: 10px 20px;
-  border-radius: 10px;
-  border: 2px solid #333;
-  font-family: sans-serif;
-  font-size: 18px;
+  background: #fff;
+  color: #d32f2f;
+  padding: 8px 18px;
+  border-radius: 12px;
+  font-size: 16px;
   font-weight: bold;
   text-align: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   box-shadow: 0 4px 10px rgba(0,0,0,0.3);
 }
 .rps-toast.hidden { display: none; }
 
 /* RPS Bet Selection */
 .rps-bet-selection {
-  text-align: center;
+  width: 100%; text-align: center;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 22px; padding: 16px 16px 18px; box-sizing: border-box;
 }
-.rps-bet-selection h3 { font-size: 20px; margin: 2px 0; }
+.rps-bet-selection h3 { font-size: 20px; margin: 0 0 4px; color: #fff; }
+.rps-bet-amount {
+  font-size: 54px; font-weight: 800; color: #ffd166; line-height: 1.1; margin: 4px 0 10px;
+  text-shadow: 0 4px 0 rgba(0,0,0,0.35);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.rps-bet-coin { font-size: 40px; }
+
+/* Slider */
+.rps-slider {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 14px; margin: 8px 0 2px; border-radius: 999px; outline: none;
+  background: linear-gradient(90deg, #ffb300 0%, #ff7043 var(--pct, 10%), rgba(255,255,255,0.2) var(--pct, 10%));
+  touch-action: pan-y;
+}
+.rps-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: #fff; border: 5px solid #ff7043; box-shadow: 0 3px 10px rgba(0,0,0,0.5); cursor: pointer;
+}
+.rps-slider::-moz-range-thumb {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: #fff; border: 5px solid #ff7043; box-shadow: 0 3px 10px rgba(0,0,0,0.5); cursor: pointer;
+}
+.rps-slider:disabled { opacity: 0.4; }
+.rps-slider-scale { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255,255,255,0.6); }
+
 .rps-bet-buttons {
-  display: flex; gap: 10px; justify-content: center; margin-top: 10px;
-  flex-wrap: wrap; padding: 0 10px; /* Margins for small screens */
+  display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap;
 }
 .rps-bet-btn {
-  background: linear-gradient(135deg, #FF9800, #F44336);
-  border: none; color: white; font-size: 18px; font-weight: bold;
-  padding: 8px 12px; border-radius: 10px; cursor: pointer;
-  box-shadow: 0 4px 15px rgba(244, 67, 54, 0.4);
-  transition: transform 0.1s, background 0.3s;
+  background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.25); color: #fff;
+  font-size: 16px; font-weight: bold; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  transition: transform 0.1s, background 0.2s;
 }
 .rps-bet-btn:active { transform: scale(0.95); }
-.rps-bet-btn.selected {
-  background: #FFEB3B; /* Yellow */
-  color: #333;
-  box-shadow: 0 4px 15px rgba(255, 235, 59, 0.6);
+.rps-bet-btn.selected { background: #ffd166; border-color: #ffd166; color: #3b2300; }
+.rps-bet-max { border-color: #ff7043; color: #ffab91; }
+.rps-bet-hint { margin: 14px 0 12px; font-size: 14px; color: rgba(255,255,255,0.75); }
+.rps-bet-hint b { color: #fff; }
+#rpsBetWin { color: #7CFF6B; }
+#rpsBetLose { color: #ff8a80; }
+.rps-place-bet {
+  width: 100%; padding: 14px; border: none; border-radius: 16px; cursor: pointer;
+  font-size: 22px; font-weight: 800; color: #3b2300;
+  background: linear-gradient(180deg, #ffe27a, #ffb300);
+  box-shadow: 0 6px 0 #b27a00, 0 10px 18px rgba(0,0,0,0.4);
 }
+.rps-place-bet:active { transform: translateY(3px); box-shadow: 0 3px 0 #b27a00, 0 6px 12px rgba(0,0,0,0.4); }
+.rps-place-bet:disabled { opacity: 0.45; box-shadow: none; }
 
 /* RPS Arena */
 .rps-arena {
   display: flex; flex-direction: column; align-items: center; width: 100%;
 }
-.rps-cpu-area, .rps-player-area { text-align: center; margin: 10px 0; }
-.rps-name { font-size: 18px; color: #555; display: block; margin-bottom: 5px; }
-.rps-emoji { font-size: 56px; line-height: 1; }
+.rps-cpu-area, .rps-player-area {
+  text-align: center; margin: 6px 0; width: 100%; padding: 10px 0;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); border-radius: 20px;
+}
+.rps-name { font-size: 16px; color: rgba(255,255,255,0.8); display: block; margin-bottom: 4px; font-weight: 600; }
+.rps-player-area .rps-name { margin: 4px 0 0; }
+.rps-emoji { font-size: 56px; line-height: 1.1; }
 
 .rps-result-text {
-  font-size: 20px; font-weight: bold; color: #333;
-  height: 24px; margin: 5px 0;
+  font-size: 22px; font-weight: 800; color: #ffd166;
+  min-height: 28px; margin: 6px 0;
   display: flex; align-items: center; justify-content: center;
-  white-space: nowrap;
+  text-align: center;
 }
 
 .rps-action-buttons {
-  display: flex; gap: 15px; margin-top: 10px;
+  display: flex; gap: 16px; margin-top: 8px;
 }
 .rps-action-btn {
-  background: rgba(0,0,0,0.05); border: 2px solid #999;
-  border-radius: 50%; width: 65px; height: 65px; font-size: 28px; cursor: pointer;
+  background: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.08));
+  border: 3px solid rgba(255, 209, 102, 0.8);
+  border-radius: 50%; width: 72px; height: 72px; padding: 0; font-size: 32px; cursor: pointer;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.4);
   transition: transform 0.1s, background 0.2s;
 }
 .rps-action-btn:active { transform: scale(0.9); }
-.rps-action-btn:disabled { opacity: 0.5; pointer-events: none; }
+.rps-action-btn:disabled { opacity: 0.45; pointer-events: none; }
 
 .rps-play-again {
-  margin-top: 10px; background: #4CAF50; color: white; border: none;
-  padding: 10px 30px; font-size: 18px; font-weight: bold; border-radius: 10px; cursor: pointer;
+  margin-top: 12px; color: #fff; border: none;
+  padding: 12px 36px; font-size: 20px; font-weight: 800; border-radius: 16px; cursor: pointer;
+  background: linear-gradient(180deg, #5fd068, #2e9e3f); box-shadow: 0 5px 0 #1b6b27;
 }
 .rps-play-again.hidden { display: none; }
 

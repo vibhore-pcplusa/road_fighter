@@ -189,7 +189,7 @@ export function renderCanvasControls(controlImgs) {
   // Steering (left/right) is the main action, so those buttons are big.
   // Up/down (accelerate/brake) are smaller. Radii are stored for hit-testing.
   const cx = W - 190;
-  const cy = H - 175;
+  const cy = H - 225; // raised 50px
   const positions = {
     up: { x: cx, y: cy - 110, r: 50 },
     down: { x: cx, y: cy + 110, r: 50 },
@@ -241,21 +241,6 @@ export function renderCanvasControls(controlImgs) {
     
     ctx.restore();
   }
-
-  const bulletCountX = 270;
-  const bulletCountY = H - 70;
-  ctx.save();
-  ctx.font = 'bold 48px sans-serif';
-  ctx.textAlign = 'center';
-
-  // Draw ammo shadow
-  ctx.fillStyle = '#000000';
-  ctx.fillText(state.bulletsRemaining + '/' + ((state.gunLevel || 1) * 10), bulletCountX + 3, bulletCountY + 3);
-  
-  // Draw ammo main text
-  ctx.fillStyle = '#FFD700';
-  ctx.fillText(state.bulletsRemaining + '/' + ((state.gunLevel || 1) * 10), bulletCountX, bulletCountY);
-  ctx.restore();
 
   if (state.paused && state.running) {
     const resumeBtnW = 200, resumeBtnH = 70;
