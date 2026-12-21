@@ -170,21 +170,80 @@ export function renderGameObjects(images, trees, controlImgs) {
   }
 }
 
+function roundRectPath(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// Glossy rounded button: vertical gradient, top highlight, soft shadow, light rim.
+function drawGlassButton(x, y, w, h, [c1, c2], _ink, glow) {
+  const r = h / 2;
+  ctx.save();
+  ctx.shadowColor = glow ? 'rgba(93,255,138,0.55)' : 'rgba(0,0,0,0.5)';
+  ctx.shadowBlur = glow ? 24 : 8;
+  ctx.shadowOffsetY = glow ? 0 : 3;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, c1);
+  g.addColorStop(1, c2);
+  ctx.fillStyle = g;
+  roundRectPath(x, y, w, h, r);
+  ctx.fill();
+  ctx.restore();
+  // gloss
+  ctx.save();
+  roundRectPath(x, y, w, h, r);
+  ctx.clip();
+  const gl = ctx.createLinearGradient(0, y, 0, y + h / 2);
+  gl.addColorStop(0, 'rgba(255,255,255,0.55)');
+  gl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gl;
+  ctx.fillRect(x, y, w, h / 2);
+  ctx.restore();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  roundRectPath(x + 1, y + 1, w - 2, h - 2, r);
+  ctx.stroke();
+}
+
+// Pause bars (running) or play triangle (paused), centred on (cx, cy), size = height.
+function drawPauseIcon(cx, cy, size, showPlay) {
+  const h = size, hw = size * 0.32;
+  if (showPlay) {
+    ctx.beginPath();
+    ctx.moveTo(cx - hw * 0.8, cy - h / 2);
+    ctx.lineTo(cx + hw * 1.4, cy);
+    ctx.lineTo(cx - hw * 0.8, cy + h / 2);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    roundRectPath(cx - hw * 1.3, cy - h / 2, hw, h, 2); ctx.fill();
+    roundRectPath(cx + hw * 0.3, cy - h / 2, hw, h, 2); ctx.fill();
+  }
+}
+
 export function renderCanvasControls(controlImgs) {
   ctx.save();
   const btnW = 120, btnH = 44;
   const x = 18, y = 48;
-  ctx.fillStyle = '#222';
-  ctx.globalAlpha = 0.9;
-  ctx.fillRect(x - 8, y - 12, btnW + 17, btnH + 24);
-  ctx.globalAlpha = 1;
-
-  ctx.fillStyle = '#ffcc00';
-  ctx.fillRect(x, y, btnW, btnH);
-  ctx.fillStyle = '#000';
-  ctx.font = '23px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(ui.pauseLabel, x + btnW / 2, y + 28);
+  const isPaused = state.paused && state.running;
+  drawGlassButton(x, y, btnW, btnH, isPaused ? ['#5dff8a', '#12b34a'] : ['#ffe066', '#ff9f1a'], isPaused ? '#0b3d1c' : '#3b2400');
+  // Icon (bars when running, play triangle when paused) + label
+  ctx.fillStyle = isPaused ? '#0b3d1c' : '#3b2400';
+  ctx.font = 'bold 18px sans-serif';
+  const labelW = ctx.measureText(ui.pauseLabel).width;
+  const iconW = 14, gap = 8;
+  const startX = x + (btnW - (iconW + gap + labelW)) / 2; // centre icon + label inside the pill
+  drawPauseIcon(startX + iconW / 2, y + btnH / 2, 15, isPaused);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(ui.pauseLabel, startX + iconW + gap, y + btnH / 2 + 1);
+  ctx.restore();
+  ctx.save();
 
   // Steering (left/right) is the main action, so those buttons are big.
   // Up/down (accelerate/brake) are smaller. Radii are stored for hit-testing.
@@ -243,15 +302,50 @@ export function renderCanvasControls(controlImgs) {
   }
 
   if (state.paused && state.running) {
-    const resumeBtnW = 200, resumeBtnH = 70;
+    // Dim the road so the pause card stands out
+    ctx.fillStyle = 'rgba(5, 8, 20, 0.55)';
+    ctx.fillRect(0, 0, W, H);
+
+    const resumeBtnW = 240, resumeBtnH = 76;
     const resumeBtnX = (W - resumeBtnW) / 2, resumeBtnY = (H - resumeBtnH) / 2;
     ui._resumeBtn = { x: resumeBtnX, y: resumeBtnY, w: resumeBtnW, h: resumeBtnH };
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(resumeBtnX, resumeBtnY, resumeBtnW, resumeBtnH);
-    ctx.fillStyle = '#00ff00';
-    ctx.font = 'bold 32px sans-serif';
+
+    // Card behind the button
+    const cardW = 320, cardH = 220;
+    const cardX = (W - cardW) / 2, cardY = resumeBtnY - 90;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 30;
+    ctx.shadowOffsetY = 10;
+    const card = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+    card.addColorStop(0, 'rgba(38, 46, 72, 0.95)');
+    card.addColorStop(1, 'rgba(14, 18, 32, 0.95)');
+    ctx.fillStyle = card;
+    roundRectPath(cardX, cardY, cardW, cardH, 28);
+    ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    roundRectPath(cardX, cardY, cardW, cardH, 28);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('RESUME', W / 2, resumeBtnY + resumeBtnH / 2 + 12);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PAUSED', W / 2, cardY + 40);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '16px sans-serif';
+    ctx.fillText('Take a breather, racer', W / 2, cardY + 68);
+
+    drawGlassButton(resumeBtnX, resumeBtnY + 20, resumeBtnW, resumeBtnH, ['#5dff8a', '#12b34a'], '#0b3d1c', true);
+    ui._resumeBtn = { x: resumeBtnX, y: resumeBtnY + 20, w: resumeBtnW, h: resumeBtnH };
+    ctx.fillStyle = '#0b3d1c';
+    drawPauseIcon(W / 2 - 62, resumeBtnY + 20 + resumeBtnH / 2, 28, true);
+    ctx.font = 'bold 32px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('RESUME', W / 2 - 36, resumeBtnY + 20 + resumeBtnH / 2 + 2);
   }
 
   ctx.restore();
