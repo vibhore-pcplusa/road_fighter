@@ -16,3 +16,17 @@
         Header set Cache-Control "public, max-age=2592000"
     </IfModule>
 </FilesMatch>
+
+# --- Block private files: dotfiles (.git, .DS_Store, .env ...) and keys/backups/logs/databases ---
+<FilesMatch "^\.|\.(jks|keystore|db|sqlite|log|bak|py|sh)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Don't list folder contents
+Options -Indexes
