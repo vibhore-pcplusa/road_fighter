@@ -65,8 +65,15 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
     <div id="gunOverlay" class="gun-overlay">
       <button id="gunToggle" class="gun-toggle" type="button" aria-label="Shoot">
         <svg class="gun-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-          <path fill="currentColor" d="M5 17h45a5 5 0 0 1 5 5v9H36.5l-3.6 4.5H29v12.2a3.8 3.8 0 0 1-3.8 3.8h-6.4A3.8 3.8 0 0 1 15 48.7V31H8a3 3 0 0 1-3-3z"/>
-          <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M31 36.5v4a3.5 3.5 0 0 0 3.5 3.5"/>
+          <!-- grip (angled back), then slide on top -->
+          <path fill="currentColor" d="M36 30h15l5.5 23.5a3 3 0 0 1-2.9 3.7h-8.2a3 3 0 0 1-2.9-2.3z"/>
+          <path fill="rgba(0,0,0,.28)" d="M41 38h9l3 12h-9z"/>
+          <rect x="5" y="15" width="52" height="16" rx="4" fill="currentColor"/>
+          <rect x="3" y="18" width="6" height="9" rx="2" fill="currentColor"/>
+          <path fill="currentColor" d="M10 12h5v4h-5zM49 12h6v4h-6z"/>
+          <path fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.8" stroke-linecap="round" d="M44 19v8M48 19v8M52 19v8M20 20h12"/>
+          <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M35 31v5.5a5 5 0 0 1-5 5h-3a4.500 4.500 0 0 1-4.500-4.500V31"/>
+          <path fill="currentColor" d="M29 31.500h2.500v6.500a1.250 1.250 0 0 1-2.500 0z"/>
         </svg>
         <span id="gunAmmo" class="gun-ammo">10/10</span>
       </button>
