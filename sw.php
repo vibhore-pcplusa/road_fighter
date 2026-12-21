@@ -26,16 +26,34 @@ $assetVersion = filemtime($root . '/style.css');
 foreach ($files as $p) { if (substr($p, -3) === '.js') $assetVersion = max($assetVersion, filemtime("$root/$p")); }
 $precache = array_merge(['./'], $files, ["style.css?v=$assetVersion", "src/main.js?v=$assetVersion"]);
 ?>
-const CACHE = 'rf-<?= $version ?>';
+const CACHE = 'rf-<?= $version ?>';          // code (HTML/JS/CSS): replaced on every release
+const ASSETS = 'rf-assets';                    // images + sounds: kept between releases (files are renamed when changed)
 const PRECACHE = <?= json_encode(array_values($precache), JSON_UNESCAPED_SLASHES) ?>;
+const isAsset = (p) => /\.(png|jpe?g|webp|svg|gif|ico|mp3|wav|ogg)(\?|$)/i.test(p);
 // Never cache the leaderboard: it must always hit the server (and fail cleanly when offline).
 const NETWORK_ONLY = /(get_scores|save_score|init_db)\.php/;
 
+const abs = (p) => new URL(p, self.registration.scope).href;
+
+// Download images/sounds in small batches (sounds first) so the saving never hogs the phone's
+// connection while the player is starting a game, and skip anything we already have.
+async function warmAssets() {
+  const cache = await caches.open(ASSETS);
+  const rank = (p) => (/\.(mp3|wav|ogg)$/i.test(p) ? 0 : /drivers\//.test(p) ? 2 : 1);
+  const todo = PRECACHE.filter(isAsset).sort((a, b) => rank(a) - rank(b));
+  for (let i = 0; i < todo.length; i += 3) {
+    await Promise.all(todo.slice(i, i + 3).map(async (p) => {
+      if (await cache.match(abs(p))) return;
+      try { await cache.add(new Request(abs(p))); } catch (e) {}
+    }));
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    // only the small code files are needed before the worker can take over
     const cache = await caches.open(CACHE);
-    // add files one by one so a single missing file can't break the whole install
-    await Promise.all(PRECACHE.map((p) => cache.add(new Request(new URL(p, self.registration.scope), { cache: 'reload' })).catch(() => {})));
+    await Promise.all(PRECACHE.filter((p) => !isAsset(p)).map((p) => cache.add(new Request(abs(p), { cache: 'reload' })).catch(() => {})));
     await self.skipWaiting();
   })());
 });
@@ -43,9 +61,14 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k.startsWith('rf-') && k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k.startsWith('rf-') && k !== CACHE && k !== ASSETS).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
+});
+
+// The page asks for the asset download once the game is up (see index.php).
+self.addEventListener('message', (event) => {
+  if (event.data === 'warm') event.waitUntil(warmAssets());
 });
 
 // Online: always try the server first so players get the newest game (the browser's normal HTTP
@@ -88,7 +111,7 @@ async function rangeResponse(request, full) {
 
 // Images and sounds rarely change (files are renamed when replaced): saved copy first.
 async function cacheFirst(request) {
-  const cache = await caches.open(CACHE);
+  const cache = await caches.open(ASSETS);
   const hit = await cache.match(request, { ignoreSearch: true });
   if (hit) return request.headers.has('range') ? rangeResponse(request, hit) : hit;
   const res = await fetch(request);

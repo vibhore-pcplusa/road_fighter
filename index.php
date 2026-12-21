@@ -141,7 +141,11 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
   // online visit, so it can open without internet later. Needs https (or localhost).
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.php').catch(function () {});
+      navigator.serviceWorker.register('sw.php').then(function () { return navigator.serviceWorker.ready; })
+        .then(function (reg) {
+          // start saving images/sounds a few seconds after the game is up (not during start-up)
+          setTimeout(function () { if (reg.active) reg.active.postMessage('warm'); }, 6000);
+        }).catch(function () {});
     });
   }
 </script>

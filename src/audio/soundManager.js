@@ -11,6 +11,8 @@ const sounds = {
 };
 
 sounds.bg.loop = true;
+sounds.bg.preload = 'auto';
+try { sounds.bg.load(); } catch (e) {} // start fetching the music now so it is ready when the race starts
 sounds.bg.volume = 0.8;
 sounds.move.volume = 0.2;
 sounds.shoot.volume = 0.3;
