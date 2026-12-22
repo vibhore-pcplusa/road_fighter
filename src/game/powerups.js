@@ -2,14 +2,18 @@ import { lanes, H } from '../core/constants.js';
 import { addFloatingText } from './floatingText.js';
 import { incrementMissionProgress } from '../utils/dailyTracker.js';
 import { playSound } from '../audio/soundManager.js';
+import { COUNTDOWN_GO } from './raceConfig.js';
 
 // Super powers found on the road as lettered circles:
-//   S = shield   : 10 seconds of immunity; ramming cars destroys them
+//   S = shield   : 3 seconds of immunity (+1s per shield upgrade, max 8s); ramming cars destroys them
 //   L = laser    : a line sweeps up the road and wipes out everything it touches
 //   M = missile  : collected into an inventory; fire from the missile button, it flies straight
 //                  and destroys everything in its path
 // Time is counted in game frames (60 per second), like the rest of the game.
-export const SHIELD_FRAMES = 600;
+export const SHIELD_BASE_SECONDS = 3;
+export const SHIELD_MAX_LEVEL = 5;
+export const SHIELD_UPGRADE_COST = 5000;
+export const shieldSeconds = (state) => SHIELD_BASE_SECONDS + Math.min(SHIELD_MAX_LEVEL, state.shieldLevel || 0);
 export const MAX_MISSILES = 5;
 const LASER_SPEED = 7.5; // +50% faster sweep up the screen
 const MISSILE_COOLDOWN = 20;
@@ -55,6 +59,7 @@ export function spawnPowerup(state) {
 }
 
 export function launchMissile(state) {
+  if (state.raceCountdown > COUNTDOWN_GO) return; // still on the start line
   if (!state.running || state.paused || !state.player.alive) return;
   if (state.missiles <= 0) return;
   if (state.frames - state.lastMissileFrame < MISSILE_COOLDOWN) return;
@@ -68,8 +73,9 @@ function collect(state, pu) {
   const p = state.player;
   incrementMissionProgress(pu.type === 'shield' ? 'shieldsCollected' : pu.type === 'laser' ? 'lasersCollected' : 'missilesCollected');
   if (pu.type === 'shield') {
-    state.shieldFrames = SHIELD_FRAMES;
-    addFloatingText(state, pu.x, pu.y, 'SHIELD 10s', 1600, '#4fc3f7');
+    const secs = shieldSeconds(state);
+    state.shieldFrames = secs * 60;
+    addFloatingText(state, pu.x, pu.y, 'SHIELD ' + secs + 's', 1600, '#4fc3f7');
   } else if (pu.type === 'laser') {
     state.laser = { y: p.y };
     addFloatingText(state, pu.x, pu.y, 'LASER!', 1600, '#ff8a50');

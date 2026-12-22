@@ -1,6 +1,7 @@
 import { ctx, W, H } from '../core/constants.js';
 import { drawRoundedRect } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
+import { isRace, raceSecondsUsed } from '../game/race.js';
 
 // Canvas-space rectangle of the name box (the DOM <input> is laid exactly over it).
 export function getNamePromptRect() {
@@ -32,7 +33,7 @@ export function drawGameOverOverlay(drawExplosion) {
   panelGradient.addColorStop(0, "#223255");
   panelGradient.addColorStop(1, "#0d1426");
   ctx.fillStyle = panelGradient;
-  ctx.strokeStyle = "#ffcf5c";
+  ctx.strokeStyle = (isRace(state) && state.raceResult === 'win') ? "#4cd964" : "#ffcf5c";
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 24);
   ctx.fill();
@@ -45,32 +46,55 @@ export function drawGameOverOverlay(drawExplosion) {
   const distOff = entry ? 106 : 140;
   const scoreOff = entry ? 144 : 188;
 
+  const race = isRace(state);
+  const won = race && state.raceResult === 'win';
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 54px sans-serif";
-  ctx.fillText("GAME OVER", W / 2, panelY + titleOff);
-
-  ctx.fillStyle = "#87CEEB";
-  ctx.font = "24px sans-serif";
   let distanceText;
   if (state.distance >= 1000) {
     distanceText = "Distance: " + (Math.floor(state.distance / 100) / 10).toFixed(1) + " Km";
   } else {
     distanceText = "Distance: " + Math.floor(state.distance) + " m";
   }
-  ctx.fillText(distanceText, W / 2, panelY + distOff);
 
-  ctx.fillStyle = "#ffd166";
-  ctx.font = "30px sans-serif";
-  ctx.fillText("Final Score: " + state.score, W / 2, panelY + scoreOff);
-
+  if (won) {
+    // Single race, finished in time
+    const used = Math.round(raceSecondsUsed(state) * 10) / 10;
+    const times = (state.lastRuns || []).filter((r) => r.mode === 'race' && r.won).map((r) => r.time);
+    const best = times.length ? Math.min(...times) : used;
+    ctx.fillStyle = "#7CFC9A";
+    ctx.font = "bold 40px sans-serif";
+    ctx.fillText("CONGRATULATIONS!", W / 2, panelY + 84);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText("\uD83C\uDFC6 You win!", W / 2, panelY + 126);
+    ctx.fillStyle = "#87CEEB";
+    ctx.font = "24px sans-serif";
+    ctx.fillText("2 Km in " + used + "s  \u2022  Best " + best + "s", W / 2, panelY + 164);
+    ctx.fillStyle = "#cfe8ff";
+    ctx.font = "22px sans-serif";
+    ctx.fillText("Time bonus +" + (state.raceBonus || 0), W / 2, panelY + 196);
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "30px sans-serif";
+    ctx.fillText("Final Score: " + state.score, W / 2, panelY + 238);
+  } else {
+    ctx.font = "bold 54px sans-serif";
+    ctx.fillText("GAME OVER", W / 2, panelY + titleOff);
+    ctx.fillStyle = "#87CEEB";
+    ctx.font = "24px sans-serif";
+    const reason = race ? (state.raceResult === 'timeup' ? "Time's up!  " : "You crashed!  ") : "";
+    ctx.fillText(reason + distanceText, W / 2, panelY + distOff);
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "30px sans-serif";
+    ctx.fillText("Final Score: " + state.score, W / 2, panelY + scoreOff);
+  }
 
   if (ui.showHighScorePrompt) {
     drawHighScorePrompt(panelX, panelY, panelW, panelH);
   } else {
     ctx.fillStyle = "#dbe7ff";
     ctx.font = "28px sans-serif";
-    ctx.fillText("Tap the button below to race again", W / 2, panelY + 242);
+    ctx.fillText(race ? (won ? "Can you go even faster?" : "Try again, you can make it!") : "Tap the button below to race again", W / 2, panelY + (won ? 268 : 242));
 
     ctx.fillStyle = "#ff5d73";
     ctx.strokeStyle = "#fff";
@@ -81,7 +105,7 @@ export function drawGameOverOverlay(drawExplosion) {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 28px sans-serif";
-    ctx.fillText("Restart", W / 2, buttonY + 39);
+    ctx.fillText(race ? (won ? "Race Again" : "Try Again") : "Restart", W / 2, buttonY + 39);
   }
 
   ctx.fillStyle = "#fff";

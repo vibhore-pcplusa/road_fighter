@@ -1,6 +1,7 @@
 import { state, ui } from '../core/state.js';
 import { createPlayer } from './player.js';
 import { resetPowerups } from './powerups.js';
+import { resetRace } from './race.js';
 import { playSound, stopBgMusic, playBgMusic } from '../audio/soundManager.js';
 import { setRoadOffset } from '../core/constants.js';
 
@@ -24,6 +25,7 @@ export function resetToIdleScreen() {
   state.floatingTexts.length = 0;
   state.trees.length = 0;
   resetPowerups(state);
+  resetRace(state);
   state.frames = 0;
   setRoadOffset(0);
   state.player = createPlayer();
@@ -68,6 +70,7 @@ export function startGame(mode = state.difficultyMode || 'easy') {
   state.floatingTexts.length = 0;
   state.trees.length = 0;
   resetPowerups(state);
+  resetRace(state);
   state.explosion = null;
   setRoadOffset(0);
   state.frames = 0;

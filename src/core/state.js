@@ -39,7 +39,17 @@ export const state = {
   unlockedDrivers: [],
   selectedDriver: null,
   gunLevel: 1,
+  shieldLevel: 0, // 0..5 upgrades; each adds 1s to the shield (3s base)
   lastRuns: [],
+  // single race mode (see game/race.js)
+  raceFramesLeft: 0,
+  raceElapsed: 0,
+  raceResult: null,
+  raceBonus: 0,
+  superBonus: 0,
+  raceCountdown: 0,
+  superman: null,
+  supermanSpawned: false,
   // super powers (see game/powerups.js)
   powerups: [],
   shieldFrames: 0,

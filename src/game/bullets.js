@@ -3,9 +3,11 @@ import { playSound } from '../audio/soundManager.js';
 import { lanes, H } from '../core/constants.js';
 import { incrementMissionProgress } from '../utils/dailyTracker.js';
 import { destroyObstacle } from './powerups.js';
+import { COUNTDOWN_GO } from './raceConfig.js';
 
 export function shootBullet(state, ui) {
   if (!state.running || state.paused || !state.player.alive) return;
+  if (state.raceCountdown > COUNTDOWN_GO) return; // still on the start line
   if (state.frames - (ui.lastShotFrame || -Infinity) < gameConfig.GUN_COOLDOWN_FRAMES) return;
   if (state.bulletsRemaining <= 0) return;
 

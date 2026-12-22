@@ -1,6 +1,9 @@
 import { ctx, W, H } from '../core/constants.js';
 import { drawRoundedRect } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
+import { SHIELD_MAX_LEVEL, SHIELD_UPGRADE_COST, shieldSeconds } from '../game/powerups.js';
+
+export const GUN_UPGRADE_COST = 10000; // flat price for every gun upgrade
 import { getImages } from '../assets/imageLoader.js';
 import { loadDailyData, getMissionTarget, getMissionReward, getLoginReward, getActiveMissions } from '../utils/dailyTracker.js';
 
@@ -322,7 +325,7 @@ export function drawControlsPanel() {
     { icon: '🚦', color: '#81c784', title: 'Speed', text: 'Rises each level. Manual mode in Controls Setup' },
     { icon: '🏁', color: '#ffb74d', title: 'Levels', text: 'Level up every 400m, traffic gets faster' },
     { icon: '🔫', color: '#ef5350', title: 'Shoot', text: 'Gun hits cars only (bonus points). Not potholes' },
-    { icon: '⭐', color: '#4fc3f7', title: 'Power-ups', text: 'S = shield 10s. L = laser clears the road' },
+    { icon: '⭐', color: '#4fc3f7', title: 'Power-ups', text: 'S = shield (upgradable). L = laser clears the road' },
     { icon: '🚀', color: '#81c784', title: 'Missile', text: 'Pick one up, tap the rocket to fire it straight' },
     { icon: '🪙', color: '#ffd54f', title: 'Coins', text: 'Collect coins, spend them in the Shop' },
     { icon: '⚠️', color: '#bdbdbd', title: 'Avoid', text: 'Cars and potholes end your run' }
@@ -490,7 +493,9 @@ export function drawStatsPanel() {
           ctx.fillText(String(run.score), x + 92, mid - 12);
           ctx.fillStyle = 'rgba(255,255,255,0.65)';
           ctx.font = '20px sans-serif';
-          ctx.fillText(`${run.distance}m  •  ${run.coins} coins`, x + 92, mid + 14);
+          ctx.fillText(run.mode === 'race'
+            ? `🏁 Race ${run.won ? 'WIN ' + run.time + 's' : 'lost at ' + run.distance + 'm'}  •  ${run.coins} coins`
+            : `${run.distance}m  •  ${run.coins} coins`, x + 92, mid + 14);
           ctx.textAlign = 'right';
           ctx.fillStyle = 'rgba(255,255,255,0.8)';
           ctx.fillText(dateStr, x + w - 36, mid - 12);
@@ -556,8 +561,8 @@ export function drawShopPanel() {
 
   // tabs
   const tabY = y + 80;
-  const tabW = (w - 32) / 2;
-  [['cars', 'Cars & Upgrades'], ['drivers', 'Drivers']].forEach(([id, label], ti) => {
+  const tabW = (w - 32) / 3;
+  [['cars', 'Cars'], ['upgrades', 'Upgrades'], ['drivers', 'Drivers']].forEach(([id, label], ti) => {
     const on = ui.shopTab === id;
     ctx.fillStyle = on ? '#f5c518' : 'rgba(255,255,255,0.1)';
     drawRoundedRect(ctx, x + 18 + ti * tabW, tabY, tabW - 4, 40, 14);
@@ -603,15 +608,25 @@ export function drawShopPanel() {
         ...btnFor(state.unlockedCars.includes(car.id), state.selectedCar === car.id, car.price)
       });
     });
-    const i = cars.length;
+  } else if (ui.shopTab === 'upgrades') {
+    const i = 0;
     const gunY = startY - scrollOffset + i * itemHeight;
     const lvl = state.gunLevel || 1;
-    const cost = 10000 * Math.pow(2, lvl - 1);
+    const cost = GUN_UPGRADE_COST;
     drawShopRow(x, w, gunY, itemHeight, i, {
       tileText: 'AMMO', tileColor: '#2ecc71',
       name: 'Gun Upgrade (Lv ' + lvl + ')',
       sub: Number(cost).toLocaleString('en-US') + ' coins (+10 max)',
       btnLabel: 'Upgrade', btnColor: state.totalCoins >= cost ? '#9C27B0' : '#b23b3b'
+    });
+    const shY = startY - scrollOffset + (i + 1) * itemHeight;
+    const sLvl = state.shieldLevel || 0;
+    const sMax = sLvl >= SHIELD_MAX_LEVEL;
+    drawShopRow(x, w, shY, itemHeight, i + 1, {
+      tileText: 'SHLD', tileColor: '#2196F3',
+      name: 'Shield (Lv ' + sLvl + '/' + SHIELD_MAX_LEVEL + ')',
+      sub: sMax ? 'Max: ' + shieldSeconds(state) + 's' : Number(SHIELD_UPGRADE_COST).toLocaleString('en-US') + ' coins (' + shieldSeconds(state) + 's \u2192 ' + (shieldSeconds(state) + 1) + 's)',
+      btnLabel: sMax ? 'MAX' : 'Upgrade', btnColor: sMax ? '#555' : state.totalCoins >= SHIELD_UPGRADE_COST ? '#9C27B0' : '#b23b3b'
     });
   } else {
     const drivers = [

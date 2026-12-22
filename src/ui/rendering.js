@@ -1,6 +1,7 @@
 import { ctx, W, H, getRoadOffset } from '../core/constants.js';
 import { drawRoundedRect, getSpeedKmh } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
+import { COUNTDOWN_GO } from '../game/raceConfig.js';
 
 export function drawRoad() {
   ctx.fillStyle = "brown";
@@ -39,12 +40,23 @@ export function getControlsSetupRect() {
   return { x: (W - w) / 2, y: titleBoxY - 28 - h, w, h };
 }
 
+// Start-screen buttons (Easy, Hard, Single Race), 60% of the original size.
+// Shared with the tap handling in main.js so the hit areas always match what is drawn.
+export function getStartButtons() {
+  const w = 312, h = 66, gap = 17;
+  const x = (W - w) / 2;
+  const easyY = H / 2 + 10;
+  const hardY = easyY + h + gap;
+  const raceY = hardY + h + gap;
+  return {
+    easy: { x, y: easyY, w, h },
+    hard: { x, y: hardY, w, h },
+    race: { x, y: raceY, w, h }
+  };
+}
+
 export function drawStartScreen() {
-  const btnW = 520;
-  const btnH = 110;
-  const btnX = (W - btnW) / 2;
-  const easyBtnY = H / 2 + 10;
-  const hardBtnY = easyBtnY + btnH + 28;
+  const sb = getStartButtons();
 
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -113,27 +125,22 @@ export function drawStartScreen() {
     ctx.restore();
   }
 
-  // Easy Button
-  ctx.fillStyle = "#00c853";
-  drawRoundedRect(ctx, btnX, easyBtnY, btnW, btnH, 20);
-  ctx.fill();
-
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.fillStyle = "#fff";
-  ctx.font = "bold 42px sans-serif";
-  ctx.fillText("EASY (Day Only)", W / 2, easyBtnY + btnH/2 + 2);
-
-  // Hard Button
-  ctx.fillStyle = "#EA4335";
-  drawRoundedRect(ctx, btnX, hardBtnY, btnW, btnH, 20);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#fff";
-  ctx.fillText("HARD (Day/Night)", W / 2, hardBtnY + btnH/2 + 2);
+  const drawStartBtn = (r, color, label) => {
+    ctx.fillStyle = color;
+    drawRoundedRect(ctx, r.x, r.y, r.w, r.h, 14);
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 25px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
+  };
+  drawStartBtn(sb.easy, "#00c853", "EASY (Day Only)");
+  drawStartBtn(sb.hard, "#EA4335", "HARD (Day/Night)");
+  drawStartBtn(sb.race, "#fb8c00", "\uD83C\uDFC1 SINGLE RACE (2 Km)");
 
   ctx.restore();
 }
@@ -196,7 +203,7 @@ export function drawLoadingScreen(pct) {
 
 // Brief hint at the start of a run explaining the tap-to-steer zones.
 export function drawSteerHint() {
-  if (!state.running || state.frames > 240) return;
+  if (!state.running || state.frames > 240 || state.raceCountdown > COUNTDOWN_GO) return;
   const alpha = Math.min(1, (240 - state.frames) / 60) * 0.85;
   ctx.save();
   ctx.globalAlpha = alpha;

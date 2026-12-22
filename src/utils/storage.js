@@ -68,17 +68,18 @@ export function savePlayerStats(stats) {
 export function loadInventory() {
   try {
     const raw = localStorage.getItem(INVENTORY_KEY);
-    if (!raw) return { unlockedCars: ['mycar'], selectedCar: 'mycar', unlockedDrivers: [], selectedDriver: null, gunLevel: 1 };
+    if (!raw) return { unlockedCars: ['mycar'], selectedCar: 'mycar', unlockedDrivers: [], selectedDriver: null, gunLevel: 1, shieldLevel: 0 };
     const parsed = JSON.parse(raw);
     return {
       unlockedCars: Array.isArray(parsed.unlockedCars) ? parsed.unlockedCars : ['mycar'],
       selectedCar: parsed.selectedCar || 'mycar',
       unlockedDrivers: Array.isArray(parsed.unlockedDrivers) ? parsed.unlockedDrivers : [],
       selectedDriver: parsed.selectedDriver || null,
-      gunLevel: parseInt(parsed.gunLevel) || 1
+      gunLevel: parseInt(parsed.gunLevel) || 1,
+      shieldLevel: Math.max(0, Math.min(5, parseInt(parsed.shieldLevel) || 0))
     };
   } catch (e) {
-    return { unlockedCars: ['mycar'], selectedCar: 'mycar', unlockedDrivers: [], selectedDriver: null, gunLevel: 1 };
+    return { unlockedCars: ['mycar'], selectedCar: 'mycar', unlockedDrivers: [], selectedDriver: null, gunLevel: 1, shieldLevel: 0 };
   }
 }
 

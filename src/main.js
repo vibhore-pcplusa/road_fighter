@@ -10,14 +10,16 @@ import { getCPUChoice, playRPS, RPS_CHOICES, RPS_RESULTS } from './utils/rpsGame
 import { createPlayer, moveLeft, moveRight, steerFree, nearestLane, updatePlayerPosition } from './game/player.js';
 import { spawnObstacle, updateObstacles } from './game/obstacles.js';
 import { spawnCoin, updateCoins } from './game/coins.js';
-import { updatePowerupSystems, launchMissile, destroyObstacle } from './game/powerups.js';
+import { updatePowerupSystems, launchMissile, destroyObstacle, SHIELD_MAX_LEVEL, SHIELD_UPGRADE_COST } from './game/powerups.js';
 import { shootBullet, updateBullets, spawnAmmo, updateAmmo } from './game/bullets.js';
 import { spawnTree, updateTrees } from './game/trees.js';
 import { addFloatingText, updateFloatingTexts } from './game/floatingText.js';
 import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
-import { drawRoad, drawStartScreen, getControlsSetupRect, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
+import { drawRoad, drawStartScreen, getStartButtons, getControlsSetupRect, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
 import { drawGameOverOverlay, getNamePromptRect } from './ui/gameOverScreen.js';
-import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel } from './ui/panels.js';
+import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel, GUN_UPGRADE_COST } from './ui/panels.js';
+import { isRace, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft } from './game/race.js';
+import { drawRaceLines, drawSuperman, drawRaceHUD, drawRaceCountdown } from './ui/raceRenderer.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
 
 let assetsReady = false;
@@ -114,10 +116,14 @@ function render() {
 
   ctx.clearRect(0, 0, W, H);
   drawRoad();
+  const raceOn = isRace(state) && (state.running || !state.player.alive);
+  if (raceOn) drawRaceLines();
   renderGameObjects(images, trees, controlImgs);
+  if (raceOn) drawSuperman();
   const idleStart = !state.running && state.player.alive;
   if (!idleStart) {
     drawHUD();
+    if (raceOn) { drawRaceHUD(images); drawRaceCountdown(); }
     renderCanvasControls(controlImgs);
   }
   setGameOverlaysVisible(!idleStart);
@@ -166,6 +172,14 @@ function update() {
   if (!state.running && state.player.alive) { updateIdleAmbient(); return; }
   if (!state.running || state.paused) return;
 
+  // Single race: the car waits on the start line during 3 - 2 - 1, and is released on GO!
+  if (isRace(state) && state.raceCountdown > 0) {
+    const r = state.raceCountdown--;
+    if (r > COUNTDOWN_GO && (COUNTDOWN_FRAMES - r) % COUNTDOWN_NUM_FRAMES === 0) playSound('raceBeep');
+    if (r === COUNTDOWN_GO) playSound('raceGo');
+    if (r > COUNTDOWN_GO) return;
+  }
+
   state.frames++;
   const isBraking = ui.activeControls.down;
 
@@ -208,7 +222,7 @@ function update() {
   state.spawnTimer++;
   if (state.spawnTimer >= state.spawnInterval) {
     state.spawnTimer = 0;
-    spawnObstacle(state);
+    if (!(isRace(state) && state.distance > RACE_DISTANCE - 50)) spawnObstacle(state); // keep the finish clear
     if (Math.random() < 0.3) spawnCoin(state);
     spawnTree(state);
     spawnTree(state);
@@ -228,6 +242,26 @@ function update() {
 
   state.distance += state.speed * 0.1;
 
+  if (isRace(state)) {
+    const result = updateRace(state, collides);
+    if (result) {
+      state.raceResult = result;
+      state.player.alive = false;
+      state.running = false;
+      stopBgMusic();
+      if (result === 'win') {
+        // faster finish = bigger bonus: 10 points per second left on the clock
+        state.raceBonus = Math.round(raceSecondsLeft(state) * 10);
+        state.score += state.raceBonus;
+        playSound('raceWin');
+      } else {
+        playSound('crash');
+      }
+      prepareGameOverState();
+      return;
+    }
+  }
+
   // Calculate day/night cycle based on 800m intervals (0 = day, 1 = night)
   if (state.difficultyMode === 'hard') {
     state.nightMode = (-Math.cos(state.distance * Math.PI / 800) + 1) / 2;
@@ -242,7 +276,7 @@ function update() {
 
   const distanceScore = Math.floor(state.distance);
   if (!state.scoreFromCoins) state.scoreFromCoins = 0;
-  state.score = distanceScore + state.scoreFromCoins;
+  state.score = distanceScore + state.scoreFromCoins + (state.superBonus || 0);
 
   const newLevel = Math.floor(state.distance / 400) + 1;
   if (newLevel !== state.level) {
@@ -279,6 +313,7 @@ function update() {
       }
       state.player.alive = false;
       state.running = false;
+      if (isRace(state)) state.raceResult = 'crash';
       state.explosion = {
         start: Date.now(),
         x: state.player.x,
@@ -462,12 +497,18 @@ function prepareGameOverState() {
 
   // Save coins and run stats
   state.totalCoins += state.scoreFromCoins;
-  state.lastRuns.unshift({
+  const run = {
     score: state.score,
     distance: Math.floor(state.distance),
     coins: state.scoreFromCoins,
     date: Date.now()
-  });
+  };
+  if (isRace(state)) {
+    run.mode = 'race';
+    run.won = state.raceResult === 'win';
+    run.time = Math.round(raceSecondsUsed(state) * 10) / 10;
+  }
+  state.lastRuns.unshift(run);
   savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
 
   // AdMob Interstitial Ad logic
@@ -482,6 +523,8 @@ function prepareGameOverState() {
   }
   localStorage.setItem('adGameOverCounter', adCounter.toString());
 
+  // Race results are not mixed into the endless-mode leaderboard
+  if (isRace(state)) return;
   evaluateHighScore();
   fetchLeaders().then(() => evaluateHighScore()).catch(() => { });
 }
@@ -659,18 +702,14 @@ function handleCanvasPointer(x, y) {
     }
 
     const tabY = sy + 80;
-    const tabW = (w - 32) / 2;
-    // Cars Tab Click
-    if (rectContains(sx + 16, tabY, tabW, 40, x, y)) {
-      ui.shopTab = 'cars';
-      ui.shopScrollY = 0;
-      return;
-    }
-    // Drivers Tab Click
-    if (rectContains(sx + 16 + tabW, tabY, tabW, 40, x, y)) {
-      ui.shopTab = 'drivers';
-      ui.shopScrollY = 0;
-      return;
+    const tabW = (w - 32) / 3;
+    const shopTabs = ['cars', 'upgrades', 'drivers'];
+    for (let ti = 0; ti < shopTabs.length; ti++) {
+      if (rectContains(sx + 16 + ti * tabW, tabY, tabW, 40, x, y)) {
+        ui.shopTab = shopTabs[ti];
+        ui.shopScrollY = 0;
+        return;
+      }
     }
 
     const startY = sy + 130;
@@ -696,13 +735,35 @@ function handleCanvasPointer(x, y) {
         if (rectContains(btnX, btnY, btnW, btnH, x, y)) {
           if (state.unlockedCars.includes(car.id)) {
             state.selectedCar = car.id;
-            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel });
+            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel, shieldLevel: state.shieldLevel });
           } else if (state.totalCoins >= car.price) {
             state.totalCoins -= car.price;
             state.unlockedCars.push(car.id);
             state.selectedCar = car.id;
             savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
-            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel });
+            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel, shieldLevel: state.shieldLevel });
+          } else {
+            ui.toast = 'Not enough coins!';
+            setTimeout(() => ui.toast = null, 1500);
+          }
+          return;
+        }
+      }
+    } else if (ui.shopTab === 'upgrades') {
+      const gunItemY = startY - scrollOffset;
+      if (gunItemY <= sy + h - 20 && gunItemY + itemHeight >= startY) {
+        const uBtnW = 140, uBtnH = 46;
+        const uBtnX = sx + w - 30 - uBtnW;
+        const uBtnY = gunItemY + 27;
+
+        if (rectContains(uBtnX, uBtnY, uBtnW, uBtnH, x, y)) {
+          const lvl = state.gunLevel || 1;
+          const upgradeCost = GUN_UPGRADE_COST;
+          if (state.totalCoins >= upgradeCost) {
+            state.totalCoins -= upgradeCost;
+            state.gunLevel = lvl + 1;
+            savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
+            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel, shieldLevel: state.shieldLevel });
           } else {
             ui.toast = 'Not enough coins!';
             setTimeout(() => ui.toast = null, 1500);
@@ -711,21 +772,22 @@ function handleCanvasPointer(x, y) {
         }
       }
 
-      const i = cars.length;
-      const gunItemY = startY - scrollOffset + i * itemHeight;
-      if (gunItemY <= sy + h - 20 && gunItemY + itemHeight >= startY) {
+      // Shield upgrade row (below the gun row): flat price, +1s each, max level 5
+      const shieldItemY = startY - scrollOffset + itemHeight;
+      if (shieldItemY <= sy + h - 20 && shieldItemY + itemHeight >= startY) {
         const uBtnW = 140, uBtnH = 46;
         const uBtnX = sx + w - 30 - uBtnW;
-        const uBtnY = gunItemY + 27;
-
+        const uBtnY = shieldItemY + 27;
         if (rectContains(uBtnX, uBtnY, uBtnW, uBtnH, x, y)) {
-          const lvl = state.gunLevel || 1;
-          const upgradeCost = 10000 * Math.pow(2, lvl - 1);
-          if (state.totalCoins >= upgradeCost) {
-            state.totalCoins -= upgradeCost;
-            state.gunLevel = lvl + 1;
+          const sLvl = state.shieldLevel || 0;
+          if (sLvl >= SHIELD_MAX_LEVEL) {
+            ui.toast = 'Shield is already max level!';
+            setTimeout(() => ui.toast = null, 1500);
+          } else if (state.totalCoins >= SHIELD_UPGRADE_COST) {
+            state.totalCoins -= SHIELD_UPGRADE_COST;
+            state.shieldLevel = sLvl + 1;
             savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
-            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel });
+            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel, shieldLevel: state.shieldLevel });
           } else {
             ui.toast = 'Not enough coins!';
             setTimeout(() => ui.toast = null, 1500);
@@ -758,13 +820,13 @@ function handleCanvasPointer(x, y) {
         if (rectContains(btnX, btnY, btnW, btnH, x, y)) {
           if (driver.id === 'driver_none' || state.unlockedDrivers.includes(driver.id)) {
             state.selectedDriver = driver.id === 'driver_none' ? null : driver.id;
-            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel });
+            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel, shieldLevel: state.shieldLevel });
           } else if (state.totalCoins >= driver.price) {
             state.totalCoins -= driver.price;
             state.unlockedDrivers.push(driver.id);
             state.selectedDriver = driver.id;
             savePlayerStats({ totalCoins: state.totalCoins, lastRuns: state.lastRuns });
-            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel });
+            saveInventory({ unlockedCars: state.unlockedCars, selectedCar: state.selectedCar, unlockedDrivers: state.unlockedDrivers, selectedDriver: state.selectedDriver, gunLevel: state.gunLevel, shieldLevel: state.shieldLevel });
           } else {
             ui.toast = 'Not enough coins!';
             setTimeout(() => ui.toast = null, 1500);
@@ -790,19 +852,18 @@ function handleCanvasPointer(x, y) {
   }
 
   if (!state.running && state.player.alive) {
-    const btnW = 520, btnH = 110;
-    const btnX = (W - btnW) / 2;
-    const easyBtnY = H / 2 + 10;
-    const hardBtnY = easyBtnY + btnH + 28;
+    const sb = getStartButtons();
 
     const cs = getControlsSetupRect();
     if (rectContains(cs.x, cs.y, cs.w, cs.h, x, y)) {
       ui.panels.settings = true;
       playSound('pause');
-    } else if (rectContains(btnX, easyBtnY, btnW, btnH, x, y)) {
+    } else if (rectContains(sb.easy.x, sb.easy.y, sb.easy.w, sb.easy.h, x, y)) {
       startGame('easy');
-    } else if (rectContains(btnX, hardBtnY, btnW, btnH, x, y)) {
+    } else if (rectContains(sb.hard.x, sb.hard.y, sb.hard.w, sb.hard.h, x, y)) {
       startGame('hard');
+    } else if (rectContains(sb.race.x, sb.race.y, sb.race.w, sb.race.h, x, y)) {
+      startGame('race');
     }
     return;
   }
@@ -1131,7 +1192,7 @@ function setupUI() {
     } else if (ui.panels.shop) {
       if (!ui.shopScrollY) ui.shopScrollY = 0;
       ui.shopScrollY += e.deltaY;
-      const itemCount = ui.shopTab === 'cars' ? 5 : 10; // 4 cars + 1 gun OR 10 drivers
+      const itemCount = ui.shopTab === 'cars' ? 4 : ui.shopTab === 'upgrades' ? 2 : 10; // 4 cars | gun + shield | 10 drivers
       const maxScroll = Math.max(0, itemCount * 100 + 130 - 640);
       ui.shopScrollY = Math.max(0, Math.min(maxScroll, ui.shopScrollY));
       e.preventDefault();
@@ -1185,7 +1246,7 @@ function setupUI() {
       } else if (ui.panels.shop) {
         if (!ui.shopScrollY) ui.shopScrollY = 0;
         ui.shopScrollY -= deltaY * scale; // inverted drag scroll logic compared to stats? Wait, stats does += deltaY, meaning dragging down increases scrollY.
-        const itemCount = ui.shopTab === 'cars' ? 5 : 10;
+        const itemCount = ui.shopTab === 'cars' ? 4 : ui.shopTab === 'upgrades' ? 2 : 10;
         const maxScroll = Math.max(0, itemCount * 100 + 130 - 640);
         ui.shopScrollY = Math.max(0, Math.min(maxScroll, ui.shopScrollY));
       }
@@ -1250,6 +1311,7 @@ preloadAssets().then(() => {
     state.unlockedDrivers = inv.unlockedDrivers;
     state.selectedDriver = inv.selectedDriver;
     state.gunLevel = inv.gunLevel || 1;
+    state.shieldLevel = inv.shieldLevel || 0;
     state.bulletsRemaining = state.gunLevel * 10;
 
     const dailyData = checkDailyReset();
