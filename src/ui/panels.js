@@ -494,7 +494,7 @@ export function drawStatsPanel() {
           ctx.fillStyle = 'rgba(255,255,255,0.65)';
           ctx.font = '20px sans-serif';
           ctx.fillText(run.mode === 'race'
-            ? `🏁 Race ${run.won ? 'WIN ' + run.time + 's' : 'lost at ' + run.distance + 'm'}  •  ${run.coins} coins`
+            ? `🏁 ${run.d3 ? '3D ' : ''}Race ${run.won ? 'WIN ' + run.time + 's' : 'lost at ' + run.distance + 'm'}  •  ${run.coins} coins`
             : `${run.distance}m  •  ${run.coins} coins`, x + 92, mid + 14);
           ctx.textAlign = 'right';
           ctx.fillStyle = 'rgba(255,255,255,0.8)';

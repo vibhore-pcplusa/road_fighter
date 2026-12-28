@@ -1,7 +1,7 @@
 import { ctx, W, H } from '../core/constants.js';
 import { drawRoundedRect } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
-import { isRace, raceSecondsUsed } from '../game/race.js';
+import { isRace, is3D, raceSecondsUsed } from '../game/race.js';
 
 // Canvas-space rectangle of the name box (the DOM <input> is laid exactly over it).
 export function getNamePromptRect() {
@@ -60,14 +60,14 @@ export function drawGameOverOverlay(drawExplosion) {
   if (won) {
     // Single race, finished in time
     const used = Math.round(raceSecondsUsed(state) * 10) / 10;
-    const times = (state.lastRuns || []).filter((r) => r.mode === 'race' && r.won).map((r) => r.time);
+    const times = (state.lastRuns || []).filter((r) => r.mode === 'race' && r.won && !!r.d3 === is3D(state)).map((r) => r.time);
     const best = times.length ? Math.min(...times) : used;
     ctx.fillStyle = "#7CFC9A";
     ctx.font = "bold 40px sans-serif";
     ctx.fillText("CONGRATULATIONS!", W / 2, panelY + 84);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 28px sans-serif";
-    ctx.fillText("\uD83C\uDFC6 You win!", W / 2, panelY + 126);
+    ctx.fillText("\uD83C\uDFC6 You win!" + (is3D(state) ? "  (3D)" : ""), W / 2, panelY + 126);
     ctx.fillStyle = "#87CEEB";
     ctx.font = "24px sans-serif";
     ctx.fillText("2 Km in " + used + "s  \u2022  Best " + best + "s", W / 2, panelY + 164);

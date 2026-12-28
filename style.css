@@ -371,6 +371,31 @@ input[type="text"] { width: 100%; padding: 6px; margin-top: 6px; box-sizing: bor
 }
 .rps-toast.hidden { display: none; }
 
+/* Out of plays: watch an ad for one more play */
+.rps-ad-prompt {
+  position: absolute; inset: 0; z-index: 400;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(10, 5, 30, 0.82); border-radius: 25px; padding: 20px; box-sizing: border-box;
+}
+.rps-ad-prompt.hidden { display: none; }
+.rps-ad-card {
+  width: 100%; max-width: 340px; text-align: center; padding: 22px 18px;
+  border-radius: 22px; border: 2px solid rgba(255, 209, 102, 0.85);
+  background: linear-gradient(180deg, #3a1f6e, #1d0f40); box-shadow: 0 12px 34px rgba(0,0,0,0.6);
+}
+.rps-ad-card h3 { margin: 0 0 8px; font-size: 24px; color: #ffd166; }
+.rps-ad-card p { margin: 0 0 16px; font-size: 16px; line-height: 1.4; color: #e9e1ff; }
+.rps-ad-watch {
+  display: block; width: 100%; margin-bottom: 10px; color: #fff; border: none; cursor: pointer;
+  padding: 13px 10px; font-size: 19px; font-weight: 800; border-radius: 16px;
+  background: linear-gradient(180deg, #5fd068, #2e9e3f); box-shadow: 0 5px 0 #1b6b27;
+}
+.rps-ad-watch:disabled { opacity: 0.6; }
+.rps-ad-cancel {
+  display: block; width: 100%; color: #fff; cursor: pointer; padding: 10px; font-size: 16px; font-weight: 700;
+  border-radius: 14px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.3);
+}
+
 /* RPS Bet Selection */
 .rps-bet-selection {
   width: 100%; text-align: center;

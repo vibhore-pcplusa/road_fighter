@@ -94,7 +94,11 @@ export function renderPowerups() {
     ctx.restore();
   }
 
-  // shield countdown chip (next to the Pause button)
+  drawShieldChip();
+}
+
+// shield countdown chip (next to the Pause button); also used by the 3D race
+export function drawShieldChip() {
   if (state.shieldFrames > 0) {
     ctx.save();
     ctx.fillStyle = 'rgba(33,150,243,0.85)';

@@ -5,7 +5,7 @@ import { playSound, stopAllActiveSounds, playBgMusic, stopBgMusic } from './audi
 import { collides, rectContains } from './utils/collision.js';
 import { clampSpeed, drawRoundedRect, $id, getSpeedKmh } from './utils/helpers.js';
 import { loadSettings, saveSettings, loadLeadersFromStorage, saveLeadersToStorage, addLeaderEntry, loadPlayerStats, savePlayerStats, loadInventory, saveInventory } from './utils/storage.js';
-import { checkDailyReset, loadDailyData, getActiveMissions, claimDailyLogin, claimDailyMission, canPlayRPS, getRPSPlays, incrementRPSPlays } from './utils/dailyTracker.js';
+import { checkDailyReset, loadDailyData, getActiveMissions, claimDailyLogin, claimDailyMission, canPlayRPS, getRPSPlays, getRPSPlaysLeft, incrementRPSPlays, addRPSBonusPlay } from './utils/dailyTracker.js';
 import { getCPUChoice, playRPS, RPS_CHOICES, RPS_RESULTS } from './utils/rpsGame.js';
 import { createPlayer, moveLeft, moveRight, steerFree, nearestLane, updatePlayerPosition } from './game/player.js';
 import { spawnObstacle, updateObstacles } from './game/obstacles.js';
@@ -18,9 +18,10 @@ import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
 import { drawRoad, drawStartScreen, getStartButtons, getControlsSetupRect, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
 import { drawGameOverOverlay, getNamePromptRect } from './ui/gameOverScreen.js';
 import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel, GUN_UPGRADE_COST } from './ui/panels.js';
-import { isRace, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft } from './game/race.js';
+import { isRace, is3D, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft } from './game/race.js';
 import { drawRaceLines, drawSuperman, drawRaceHUD, drawRaceCountdown } from './ui/raceRenderer.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
+import { drawShieldChip } from './ui/powerupRenderer.js';
 
 let assetsReady = false;
 let _assetsProgress = 0;
@@ -108,6 +109,24 @@ function drawToastMessage() {
   ctx.restore();
 }
 
+// three.js is only downloaded when the player starts a 3D race
+let race3dMod = null;
+function start3DRace() {
+  const go = () => { startGame('race3d'); };
+  if (race3dMod) { go(); return; }
+  ui.toast = 'Loading 3D...';
+  import('./three/race3d.js').then((m) => {
+    m.ensure3D();
+    race3dMod = m;
+    ui.toast = null;
+    go();
+  }).catch((err) => {
+    console.warn('3D race unavailable', err);
+    ui.toast = '3D is not supported on this device';
+    setTimeout(() => ui.toast = null, 2500);
+  });
+}
+
 function render() {
   if (!assetsReady) {
     drawLoadingScreen(_assetsProgress || 0);
@@ -115,11 +134,24 @@ function render() {
   }
 
   ctx.clearRect(0, 0, W, H);
-  drawRoad();
   const raceOn = isRace(state) && (state.running || !state.player.alive);
-  if (raceOn) drawRaceLines();
-  renderGameObjects(images, trees, controlImgs);
-  if (raceOn) drawSuperman();
+  // Single Race (3D): the world is drawn by three.js on a canvas behind this one
+  const use3D = raceOn && is3D(state) && !!race3dMod;
+  if (race3dMod) race3dMod.set3DVisible(use3D);
+  if (use3D) {
+    race3dMod.render3D();
+    race3dMod.drawFloatingTexts3D();
+    drawShieldChip();
+    if (state.explosion && state.player) { // put the 2D "BOOM" over the projected car
+      const pt = race3dMod.projectToCanvas(state.player.x, state.player.y + state.player.height / 2, 1.2);
+      state.explosion.x = pt.x; state.explosion.y = pt.y;
+    }
+  } else {
+    drawRoad();
+    if (raceOn) drawRaceLines();
+    renderGameObjects(images, trees, controlImgs);
+    if (raceOn) drawSuperman();
+  }
   const idleStart = !state.running && state.player.alive;
   if (!idleStart) {
     drawHUD();
@@ -505,6 +537,7 @@ function prepareGameOverState() {
   };
   if (isRace(state)) {
     run.mode = 'race';
+    run.d3 = state.difficultyMode === 'race3d';
     run.won = state.raceResult === 'win';
     run.time = Math.round(raceSecondsUsed(state) * 10) / 10;
   }
@@ -864,6 +897,8 @@ function handleCanvasPointer(x, y) {
       startGame('hard');
     } else if (rectContains(sb.race.x, sb.race.y, sb.race.w, sb.race.h, x, y)) {
       startGame('race');
+    } else if (rectContains(sb.race3d.x, sb.race3d.y, sb.race3d.w, sb.race3d.h, x, y)) {
+      start3DRace();
     }
     return;
   }
@@ -1038,7 +1073,7 @@ function setupRPSGame() {
   if (rpsBtn) {
     rpsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!canPlayRPS()) {
+      if (!canPlayRPS() && !rpsAdsAvailable()) {
         ui.toast = 'Limit reached. Come back tomorrow!';
         setTimeout(() => ui.toast = null, 2000);
         return;
@@ -1128,7 +1163,7 @@ function setupUI() {
           ui.panels.stats = false;
           ui.panels.shop = false;
         } else if (panel === 'rps') {
-          if (!canPlayRPS()) {
+          if (!canPlayRPS() && !rpsAdsAvailable()) {
             ui.toast = 'Limit reached. Come back tomorrow!';
             setTimeout(() => ui.toast = null, 2000);
             return;
@@ -1382,6 +1417,82 @@ resizeCanvas();
 
 let currentRPSBet = 0;
 
+// ---- Watch an ad for one more Rock Paper Scissors play ----
+// Only the Android app can show ads (window.AndroidApp). It has no "ad finished" callback, so we
+// treat the ad as watched when the game page is covered by the ad and then comes back.
+function rpsAdsAvailable() {
+  return !!(window.AndroidApp && typeof window.AndroidApp.showInterstitialAd === 'function');
+}
+
+function hideRPSAdPrompt() {
+  const p = document.getElementById('rpsAdPrompt');
+  if (p) p.classList.add('hidden');
+}
+
+function showRPSAdPrompt() {
+  const p = document.getElementById('rpsAdPrompt');
+  if (!p) return;
+  const text = document.getElementById('rpsAdText');
+  const watch = document.getElementById('rpsWatchAdBtn');
+  const cancel = document.getElementById('rpsAdCancelBtn');
+  const ads = rpsAdsAvailable();
+  text.textContent = ads
+    ? 'You have used all your plays. Watch a short ad to get 1 more play!'
+    : 'You have used all your plays. Come back tomorrow!';
+  watch.style.display = ads ? '' : 'none';
+  watch.disabled = false;
+  watch.textContent = '\u25B6 Watch Ad  (+1 play)';
+  watch.onclick = () => watchAdForRPSPlay();
+  cancel.textContent = ads ? 'Not now' : 'OK';
+  cancel.onclick = () => {
+    hideRPSAdPrompt();
+    document.getElementById('rpsOverlay').classList.add('hidden');
+    ui.rpsOpen = false;
+  };
+  p.classList.remove('hidden');
+}
+
+let _rpsAdBusy = false;
+function watchAdForRPSPlay() {
+  if (_rpsAdBusy || !rpsAdsAvailable()) return;
+  _rpsAdBusy = true;
+  const watch = document.getElementById('rpsWatchAdBtn');
+  const text = document.getElementById('rpsAdText');
+  watch.disabled = true;
+  watch.textContent = 'Loading ad...';
+
+  let covered = false, finished = false, timer = null;
+  const finish = (watched) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('blur', onBlur);
+    window.removeEventListener('focus', onFocus);
+    _rpsAdBusy = false;
+    if (watched) {
+      addRPSBonusPlay();
+      playSound('claim');
+      document.getElementById('rpsPlaysText').textContent = `Plays left today: ${getRPSPlaysLeft()}`;
+      hideRPSAdPrompt();
+      showRPSToast('+1 play added! Good luck!');
+    } else {
+      watch.disabled = false;
+      watch.textContent = '\u25B6 Watch Ad  (+1 play)';
+      text.textContent = 'No ad is ready right now. Please try again in a moment.';
+    }
+  };
+  const onVis = () => { if (document.visibilityState === 'hidden') covered = true; else if (covered) finish(true); };
+  const onBlur = () => { covered = true; };
+  const onFocus = () => { if (covered) finish(true); };
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('blur', onBlur);
+  window.addEventListener('focus', onFocus);
+  // if the page is not covered within 3 seconds, no ad was shown (none loaded yet): no reward
+  timer = setTimeout(() => { if (!covered) finish(false); }, 3000);
+  try { window.AndroidApp.showInterstitialAd(); } catch (e) { finish(false); }
+}
+
 function showRPSToast(msg, isError = false) {
   const el = document.getElementById('rpsToast');
   if (!el) return;
@@ -1415,12 +1526,13 @@ window.openRPSGame = function () {
   arena.classList.add('hidden');
   playAgainBtn.classList.add('hidden');
 
-  const playsLeft = 5 - getRPSPlays();
-  playsText.textContent = `Plays left today: ${playsLeft}/5`;
+  playsText.textContent = `Plays left today: ${getRPSPlaysLeft()}`;
   const totalCoinsText = document.getElementById('rpsTotalCoins');
   if (totalCoinsText) totalCoinsText.textContent = `Coins: ${state.totalCoins}`;
 
-  closeBtn.onclick = () => { overlay.classList.add('hidden'); ui.rpsOpen = false; };
+  closeBtn.onclick = () => { hideRPSAdPrompt(); overlay.classList.add('hidden'); ui.rpsOpen = false; };
+  hideRPSAdPrompt();
+  if (!canPlayRPS()) showRPSAdPrompt(); // out of plays: offer an ad for one more
 
   // ---- Bet slider (10-coin steps, up to your coins, capped at 10,000) ----
   const slider = document.getElementById('rpsBetSlider');
@@ -1502,7 +1614,7 @@ window.openRPSGame = function () {
   });
 
   playAgainBtn.onclick = () => {
-    if (!canPlayRPS()) {
+    if (!canPlayRPS() && !rpsAdsAvailable()) {
       showRPSToast('Daily limit reached! Come back tomorrow.', true);
       return;
     }
@@ -1529,8 +1641,7 @@ function resetRPSArena() {
 
 function playRPSMatch(playerChoice) {
   incrementRPSPlays();
-  const playsLeft = 5 - getRPSPlays();
-  document.getElementById('rpsPlaysText').textContent = `Plays left today: ${playsLeft}/5`;
+  document.getElementById('rpsPlaysText').textContent = `Plays left today: ${getRPSPlaysLeft()}`;
 
   const cpuChoice = getCPUChoice();
   const emojis = ['🪨', '📄', '✂️'];

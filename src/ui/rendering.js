@@ -43,15 +43,17 @@ export function getControlsSetupRect() {
 // Start-screen buttons (Easy, Hard, Single Race), 60% of the original size.
 // Shared with the tap handling in main.js so the hit areas always match what is drawn.
 export function getStartButtons() {
-  const w = 312, h = 66, gap = 17;
+  const w = 312, h = 66, gap = 14;
   const x = (W - w) / 2;
-  const easyY = H / 2 + 10;
+  const easyY = H / 2 - 10;
   const hardY = easyY + h + gap;
   const raceY = hardY + h + gap;
+  const race3dY = raceY + h + gap;
   return {
     easy: { x, y: easyY, w, h },
     hard: { x, y: hardY, w, h },
-    race: { x, y: raceY, w, h }
+    race: { x, y: raceY, w, h },
+    race3d: { x, y: race3dY, w, h }
   };
 }
 
@@ -141,6 +143,7 @@ export function drawStartScreen() {
   drawStartBtn(sb.easy, "#00c853", "EASY (Day Only)");
   drawStartBtn(sb.hard, "#EA4335", "HARD (Day/Night)");
   drawStartBtn(sb.race, "#fb8c00", "\uD83C\uDFC1 SINGLE RACE (2 Km)");
+  drawStartBtn(sb.race3d, "#7e57c2", "\uD83C\uDFC1 SINGLE RACE (3D)");
 
   ctx.restore();
 }

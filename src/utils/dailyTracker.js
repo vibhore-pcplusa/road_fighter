@@ -33,6 +33,9 @@ export function loadDailyData() {
     if (typeof parsed.rpsPlaysToday !== 'number') {
       parsed.rpsPlaysToday = 0;
     }
+    if (typeof parsed.rpsBonusPlays !== 'number') {
+      parsed.rpsBonusPlays = 0;
+    }
     return parsed;
   } catch (e) {
     return createDefaultDailyData();
@@ -85,7 +88,8 @@ function createDefaultDailyData() {
     loginClaimed: false,
     missions: createDefaultMissions(),
     missionIds: pickMissionIds(getTodayString()),
-    rpsPlaysToday: 0
+    rpsPlaysToday: 0,
+    rpsBonusPlays: 0 // extra plays earned today by watching ads
   };
 }
 
@@ -108,6 +112,7 @@ export function checkDailyReset() {
     data.missions = createDefaultMissions();
     data.missionIds = pickMissionIds(today);
     data.rpsPlaysToday = 0;
+    data.rpsBonusPlays = 0;
     saveDailyData(data);
   }
   return data;
@@ -170,9 +175,16 @@ export function incrementMissionProgress(type) {
   }
 }
 
+// 5 free plays a day, plus one extra play for every ad watched (no limit on ads).
+export const RPS_FREE_PLAYS = 5;
+
+function rpsCap(data) {
+  return RPS_FREE_PLAYS + (data.rpsBonusPlays || 0);
+}
+
 export function canPlayRPS() {
   const data = loadDailyData();
-  return data.rpsPlaysToday < 5;
+  return data.rpsPlaysToday < rpsCap(data);
 }
 
 export function getRPSPlays() {
@@ -180,10 +192,22 @@ export function getRPSPlays() {
   return data.rpsPlaysToday;
 }
 
+export function getRPSPlaysLeft() {
+  const data = loadDailyData();
+  return Math.max(0, rpsCap(data) - data.rpsPlaysToday);
+}
+
 export function incrementRPSPlays() {
   const data = loadDailyData();
-  if (data.rpsPlaysToday < 5) {
+  if (data.rpsPlaysToday < rpsCap(data)) {
     data.rpsPlaysToday++;
     saveDailyData(data);
   }
+}
+
+// Called after an ad has been watched.
+export function addRPSBonusPlay() {
+  const data = loadDailyData();
+  data.rpsBonusPlays = (data.rpsBonusPlays || 0) + 1;
+  saveDailyData(data);
 }

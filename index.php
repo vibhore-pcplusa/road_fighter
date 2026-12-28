@@ -85,8 +85,18 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
     <div class="rps-header">
       <h2>✊ ✋ ✌️<br>Rock Paper Scissors</h2>
       <div class="rps-pills">
-        <span id="rpsPlaysText" class="rps-pill">Plays left today: 5/5</span>
+        <span id="rpsPlaysText" class="rps-pill">Plays left today: 5</span>
         <span id="rpsTotalCoins" class="rps-pill rps-pill-coins">Coins: 0</span>
+      </div>
+    </div>
+
+    <!-- Out of plays: watch an ad for one more play (Android app only) -->
+    <div id="rpsAdPrompt" class="rps-ad-prompt hidden">
+      <div class="rps-ad-card">
+        <h3>Out of plays!</h3>
+        <p id="rpsAdText">You have used all your plays. Watch a short ad to get 1 more play!</p>
+        <button id="rpsWatchAdBtn" class="rps-ad-watch">&#9654; Watch Ad (+1 play)</button>
+        <button id="rpsAdCancelBtn" class="rps-ad-cancel">Not now</button>
       </div>
     </div>
 

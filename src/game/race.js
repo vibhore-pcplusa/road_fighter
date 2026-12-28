@@ -18,7 +18,9 @@ export { COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES };
 export const PX_PER_METRE = 10;
 const FPS = 60;
 
-export const isRace = (state) => state.difficultyMode === 'race';
+// 'race' = Single Race (2D), 'race3d' = Single Race (3D): identical rules, different renderer
+export const isRace = (state) => state.difficultyMode === 'race' || state.difficultyMode === 'race3d';
+export const is3D = (state) => state.difficultyMode === 'race3d';
 
 export function resetRace(state) {
   state.raceFramesLeft = RACE_SECONDS * FPS;
