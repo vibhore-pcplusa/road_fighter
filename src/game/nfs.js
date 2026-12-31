@@ -17,16 +17,17 @@ export const NITRO_SPEED_FACTOR = 1.45;
 const PX_PER_METRE = 10;
 
 const GRID = [
-  { name: 'VIPER', style: 'muscle', color: 0xd32f2f, lane: 0, start: 6, f: 1.015 },    // unchanged
-  { name: 'NOVA', style: 'sport', color: 0x1e63d6, lane: 2, start: 6, f: 1.188 },      // 20% faster than before (0.99)
-  { name: 'GHOST', style: 'sport', color: 0x9c27b0, lane: 1, start: 18, f: 1.2875 },   // 25% faster than before (1.03)
-  { name: 'RAZOR', style: 'muscle', color: 0x00bcd4, lane: 0, start: -4, f: 0.90 },    // x0.90 (10% slower than the pace); starts behind you
-  { name: 'BLAZE', style: 'sport', color: 0xff6d00, lane: 2, start: 28, f: 1.15 }      // 15% faster than before (1.0)
+  { name: 'VIPER', style: 'muscle', color: 0xd32f2f, lane: 0, start: 6, f: 0.97 },
+  { name: 'NOVA', style: 'sport', color: 0x1e63d6, lane: 2, start: 6, f: 1.03 },
+  { name: 'GHOST', style: 'sport', color: 0x9c27b0, lane: 1, start: 18, f: 1.05 },
+  { name: 'RAZOR', style: 'muscle', color: 0x00bcd4, lane: 0, start: -4, f: 0.90 },
+  { name: 'BLAZE', style: 'sport', color: 0xff6d00, lane: 2, start: 28, f: 1.00 }
 ];
 
 export function initNFS(state) {
   state.rivals = GRID.map((g, i) => ({
-    name: g.name, style: g.style, color: g.color, lane: g.lane, f: g.f,
+    name: g.name, style: g.style, color: g.color, lane: g.lane,
+    f: g.f + (Math.random() - 0.5) * 0.08, // per-race variation so the finishing order changes
     dist: g.start, x: lanes[g.lane], finished: false, finishAt: 0,
     nextWeave: 120 + i * 47
   }));
@@ -76,7 +77,7 @@ export function updateNFS(state, wantNitro, canBoost) {
   for (const r of state.rivals) {
     const gap = r.dist - state.distance; // > 0: ahead of the player
     // rubber band (half as strong as before): slower when far ahead, quicker when far behind
-    const band = Math.max(-0.07, Math.min(0.06, -gap / 2800));
+    const band = Math.max(-0.07, Math.min(0.06, -gap / 2200));
     r.dist += pace * (r.f + band) / 60;
     if (!r.finished && r.dist >= NFS_DISTANCE) { r.finished = true; r.finishAt = state.raceElapsed; }
 
