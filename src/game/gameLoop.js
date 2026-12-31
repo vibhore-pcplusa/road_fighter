@@ -20,7 +20,7 @@ export function resetToIdleScreen() {
   state.obstacles.length = 0;
   state.bullets.length = 0;
   state.ammos.length = 0;
-  state.bulletsRemaining = (state.gunLevel || 1) * 10;
+  state.bulletsRemaining = 10; // always start with 10 (the gun level only raises the max)
   state.coins.length = 0;
   state.floatingTexts.length = 0;
   state.trees.length = 0;
@@ -65,7 +65,7 @@ export function startGame(mode = state.difficultyMode || 'easy') {
   state.obstacles.length = 0;
   state.bullets.length = 0;
   state.ammos.length = 0;
-  state.bulletsRemaining = (state.gunLevel || 1) * 10;
+  state.bulletsRemaining = 10; // always start with 10 (the gun level only raises the max)
   state.coins.length = 0;
   state.floatingTexts.length = 0;
   state.trees.length = 0;

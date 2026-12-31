@@ -68,6 +68,10 @@ const SOUNDS = {
   raceGo:    (c) => { tone(c, 880, 0, 0.45, 'square', 0.18); tone(c, 1318.5, 0.04, 0.45, 'triangle', 0.18); },
   superman:  (c) => { noise(c, 0, 0.9, 0.2, 300, 3200); tone(c, [150, 900], 0, 0.8, 'sawtooth', 0.1);
                       [NOTE.G4, NOTE.C5, NOTE.G5].forEach((f, i) => tone(c, f, 0.12 + i * 0.16, 0.5, 'sawtooth', 0.12)); tone(c, NOTE.C6, 0.62, 0.7, 'triangle', 0.18); },
+  // heard as Superman draws level with the car: doppler whoosh + heroic rising fanfare + sparkle
+  supermanPass: (c) => { noise(c, 0, 1.3, 0.22, 2600, 250); tone(c, [700, 180], 0, 1.2, 'sawtooth', 0.09);
+                      [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6].forEach((f, i) => tone(c, f, 0.05 + i * 0.11, 0.55, 'square', 0.1));
+                      [1568, 2093, 2637].forEach((f, i) => tone(c, f, 0.6 + i * 0.1, 0.4, 'triangle', 0.12)); },
   // Rewards / pickups
   coin:      (c) => { tone(c, 988, 0, 0.09, 'square', 0.14); tone(c, 1319, 0.08, 0.3, 'square', 0.14); },
   claim:     (c) => { [NOTE.G5, NOTE.C6, NOTE.E6].forEach((f, i) => tone(c, f, i * 0.09, 0.22, 'triangle', 0.24)); },

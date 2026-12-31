@@ -16,9 +16,9 @@ import { spawnTree, updateTrees } from './game/trees.js';
 import { addFloatingText, updateFloatingTexts } from './game/floatingText.js';
 import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
 import { drawRoad, drawStartScreen, getStartButtons, getControlsSetupRect, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
-import { drawGameOverOverlay, getNamePromptRect } from './ui/gameOverScreen.js';
+import { drawGameOverOverlay, getNamePromptRect, drawReviveOffer, getReviveRects } from './ui/gameOverScreen.js';
 import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel, GUN_UPGRADE_COST } from './ui/panels.js';
-import { isRace, is3D, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft } from './game/race.js';
+import { isRace, is3D, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft, REVIVE_TIME_SECONDS, REVIVE_SHIELD_SECONDS } from './game/race.js';
 import { drawRaceLines, drawSuperman, drawRaceHUD, drawRaceCountdown } from './ui/raceRenderer.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
 import { drawShieldChip } from './ui/powerupRenderer.js';
@@ -170,7 +170,7 @@ function render() {
   renderExplosion();
 
   if (!state.running && !state.player.alive) {
-    drawGameOverOverlay(renderExplosion);
+    if (state.reviveOffer) drawReviveOffer(renderExplosion); else drawGameOverOverlay(renderExplosion);
   }
 
   drawToastMessage();
@@ -288,6 +288,7 @@ function update() {
         playSound('raceWin');
       } else {
         playSound('crash');
+        if (offerRevive('timeup')) return;
       }
       prepareGameOverState();
       return;
@@ -353,6 +354,7 @@ function update() {
       };
       playSound("crash");
       stopBgMusic();
+      if (offerRevive('crash')) break;
       prepareGameOverState();
       break;
     }
@@ -523,6 +525,77 @@ function evaluateHighScore() {
   }
 }
 
+// ---- Rewarded ads (the Android app reports the result through window.onRewardEarned / onRewardFailed) ----
+const rewardedAdsAvailable = () => !!(window.AndroidApp && typeof window.AndroidApp.showRewardedAd === 'function');
+let _rewardBusy = false;
+function requestRewardedAd(cb) {
+  if (_rewardBusy) return;
+  _rewardBusy = true;
+  let done = false;
+  const end = (earned) => {
+    if (done) return;
+    done = true;
+    clearTimeout(guard);
+    window.onRewardEarned = window.onRewardFailed = null;
+    _rewardBusy = false;
+    cb(earned);
+  };
+  window.onRewardEarned = () => end(true);
+  window.onRewardFailed = () => end(false);
+  const guard = setTimeout(() => end(false), 120000); // never leave a button stuck
+  try { window.AndroidApp.showRewardedAd(); } catch (e) { end(false); }
+}
+
+// ---- Single Race: revive after a crash / time-up by watching a rewarded ad (once per race) ----
+function offerRevive(reason) {
+  if (!isRace(state) || state.reviveUsed || !rewardedAdsAvailable()) return false;
+  state.reviveOffer = { reason };
+  ui.reviveBusy = false;
+  ui.reviveMsg = '';
+  return true; // run is paused on the offer; the game-over is deferred
+}
+
+function declineRevive() {
+  state.reviveOffer = null;
+  ui.reviveMsg = '';
+  prepareGameOverState();
+}
+
+function watchAdToRevive() {
+  if (ui.reviveBusy || !state.reviveOffer) return;
+  ui.reviveBusy = true;
+  ui.reviveMsg = '';
+  requestRewardedAd((earned) => {
+    ui.reviveBusy = false;
+    if (!state.reviveOffer) return;
+    if (earned) applyRevive();
+    else ui.reviveMsg = 'No ad was ready, or it was closed early. Try again?';
+  });
+}
+
+function applyRevive() {
+  const reason = state.reviveOffer.reason;
+  state.reviveOffer = null;
+  state.reviveUsed = true; // this run will skip the game-over interstitial and reset its counter
+  state.explosion = null;
+  state.player.alive = true;
+  state.running = true;
+  state.paused = false;
+  if (reason === 'crash') {
+    state.obstacles.length = 0; // clear the wreckage ahead
+    state.shieldFrames = REVIVE_SHIELD_SECONDS * 60;
+    state.speed = Math.max(state.minSpeed || 2, 4);
+    state.speedTarget = state.speed;
+    addFloatingText(state, state.player.x, state.player.y - 90, 'REVIVED!', 1800, '#7CFF6B');
+  } else {
+    state.raceFramesLeft = REVIVE_TIME_SECONDS * 60;
+    state.shieldFrames = 120;
+    addFloatingText(state, state.player.x, state.player.y - 90, '+' + REVIVE_TIME_SECONDS + 's TIME', 1800, '#7CFF6B');
+  }
+  playSound('claim');
+  playBgMusic();
+}
+
 function prepareGameOverState() {
   ui.showHighScorePrompt = false;
   ui.highScoreChecked = false;
@@ -548,7 +621,10 @@ function prepareGameOverState() {
   let adCounter = parseInt(localStorage.getItem('adGameOverCounter') || '0', 10);
   adCounter++;
 
-  if (adCounter >= 4) {
+  if (state.reviveUsed) {
+    // the player already watched a revive ad this run: no interstitial now, start the count over
+    adCounter = 0;
+  } else if (adCounter >= 4) {
     if (window.AndroidApp && typeof window.AndroidApp.showInterstitialAd === 'function') {
       window.AndroidApp.showInterstitialAd();
     }
@@ -899,6 +975,16 @@ function handleCanvasPointer(x, y) {
       startGame('race');
     } else if (rectContains(sb.race3d.x, sb.race3d.y, sb.race3d.w, sb.race3d.h, x, y)) {
       start3DRace();
+    }
+    return;
+  }
+
+  if (state.reviveOffer && !state.running && !state.player.alive) {
+    const rr = getReviveRects();
+    if (rectContains(rr.watch.x, rr.watch.y, rr.watch.w, rr.watch.h, x, y)) {
+      watchAdToRevive();
+    } else if (rectContains(rr.cancel.x, rr.cancel.y, rr.cancel.w, rr.cancel.h, x, y) && !ui.reviveBusy) {
+      declineRevive();
     }
     return;
   }
@@ -1347,7 +1433,7 @@ preloadAssets().then(() => {
     state.selectedDriver = inv.selectedDriver;
     state.gunLevel = inv.gunLevel || 1;
     state.shieldLevel = inv.shieldLevel || 0;
-    state.bulletsRemaining = state.gunLevel * 10;
+    state.bulletsRemaining = 10;
 
     const dailyData = checkDailyReset();
 
@@ -1455,20 +1541,25 @@ function showRPSAdPrompt() {
 let _rpsAdBusy = false;
 function watchAdForRPSPlay() {
   if (_rpsAdBusy || !rpsAdsAvailable()) return;
+  if (typeof window.AndroidApp.showRewardedAd === 'function') return watchRewardedAdForRPSPlay();
   _rpsAdBusy = true;
   const watch = document.getElementById('rpsWatchAdBtn');
   const text = document.getElementById('rpsAdText');
   watch.disabled = true;
   watch.textContent = 'Loading ad...';
 
-  let covered = false, finished = false, timer = null;
+  let covered = false, finished = false, timer = null, poll = null;
   const finish = (watched) => {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
+    clearInterval(poll);
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('focus', onFocus);
+    window.removeEventListener('pageshow', onFocus);
+    document.removeEventListener('pointerdown', onTouch, true);
+    document.removeEventListener('touchstart', onTouch, true);
     _rpsAdBusy = false;
     if (watched) {
       addRPSBonusPlay();
@@ -1485,12 +1576,47 @@ function watchAdForRPSPlay() {
   const onVis = () => { if (document.visibilityState === 'hidden') covered = true; else if (covered) finish(true); };
   const onBlur = () => { covered = true; };
   const onFocus = () => { if (covered) finish(true); };
+  // any touch after the ad covered the page means the ad was closed and the user is back
+  const onTouch = () => { if (covered) finish(true); };
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('blur', onBlur);
   window.addEventListener('focus', onFocus);
-  // if the page is not covered within 3 seconds, no ad was shown (none loaded yet): no reward
-  timer = setTimeout(() => { if (!covered) finish(false); }, 3000);
+  window.addEventListener('pageshow', onFocus);
+  document.addEventListener('pointerdown', onTouch, true);
+  document.addEventListener('touchstart', onTouch, true);
+  // blur/visibility events are not always fired when the ad activity opens: also poll focus
+  poll = setInterval(() => {
+    const away = document.visibilityState === 'hidden' || !document.hasFocus();
+    if (away) covered = true;
+    else if (covered) finish(true);
+  }, 250);
+  // if the page is not covered within 8 seconds, no ad was shown (none loaded yet): no reward
+  timer = setTimeout(() => { if (!covered) finish(false); }, 8000);
   try { window.AndroidApp.showInterstitialAd(); } catch (e) { finish(false); }
+}
+
+// Rewarded-ad flow (new app builds): the app tells us exactly when the reward is earned
+function watchRewardedAdForRPSPlay() {
+  if (_rpsAdBusy) return;
+  _rpsAdBusy = true;
+  const watch = document.getElementById('rpsWatchAdBtn');
+  const text = document.getElementById('rpsAdText');
+  watch.disabled = true;
+  watch.textContent = 'Loading ad...';
+  requestRewardedAd((earned) => {
+    _rpsAdBusy = false;
+    if (earned) {
+      addRPSBonusPlay();
+      playSound('claim');
+      document.getElementById('rpsPlaysText').textContent = `Plays left today: ${getRPSPlaysLeft()}`;
+      hideRPSAdPrompt();
+      showRPSToast('+1 play added! Good luck!');
+    } else {
+      watch.disabled = false;
+      watch.textContent = '\u25B6 Watch Ad  (+1 play)';
+      text.textContent = 'Watch the full ad to earn a play. No ad ready? Try again in a moment.';
+    }
+  });
 }
 
 function showRPSToast(msg, isError = false) {

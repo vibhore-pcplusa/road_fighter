@@ -148,7 +148,15 @@ function makeSuperman() {
   const blue = mat(0x1976d2), red = mat(0xd32f2f), skin = mat(0xf1c27d), yellow = new THREE.MeshBasicMaterial({ color: 0xffd600 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 1.5), blue); g.add(body);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.12), yellow); belt.position.set(0, 0, 0.45); g.add(belt);
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.34), yellow); chest.position.set(0, 0.29, -0.3); g.add(chest);
+  // big "S" chest emblem (texture is stretched wide to offset the thin body scale)
+  const ec = document.createElement('canvas'); ec.width = ec.height = 128;
+  const ex = ec.getContext('2d');
+  ex.fillStyle = '#ffd600';
+  ex.beginPath(); ex.moveTo(4, 6); ex.lineTo(124, 6); ex.lineTo(104, 92); ex.lineTo(64, 124); ex.lineTo(24, 92); ex.closePath(); ex.fill();
+  ex.lineWidth = 6; ex.strokeStyle = '#c62828'; ex.stroke();
+  ex.scale(2, 1); ex.fillStyle = '#c62828'; ex.font = 'bold 92px sans-serif'; ex.textAlign = 'center'; ex.textBaseline = 'middle'; ex.fillText('S', 32, 58);
+  const chest = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ec), transparent: true }));
+  chest.rotation.x = -Math.PI / 2; chest.position.set(0, 0.29, -0.15); g.add(chest);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), skin); head.position.set(0, 0.05, -1.0); g.add(head);
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x1a1a1a)); hair.position.set(0, 0.1, -1.0); g.add(hair);
   for (const sx of [-1, 1]) {
@@ -167,7 +175,7 @@ function makeSuperman() {
     s.rotation.x = -Math.PI / 2; s.position.set(sx, 0, 4.4);
     g.add(s);
   }
-  g.scale.setScalar(0.95);
+  g.scale.set(0.475, 0.95, 0.95); // half as wide
   return g;
 }
 

@@ -52,11 +52,11 @@ export function drawSuperman() {
   tr.addColorStop(0, 'rgba(160,220,255,0.75)');
   tr.addColorStop(1, 'rgba(160,220,255,0)');
   ctx.fillStyle = tr;
-  for (const dx of [-26, -9, 9, 26]) {
-    ctx.fillRect(s.x + dx - 3, s.y + 30, 6, 250 + (dx % 2 ? 60 : 0));
+  for (const dx of [-13, -4.5, 4.5, 13]) {
+    ctx.fillRect(s.x + dx - 2, s.y + 30, 4, 250 + (dx % 2 ? 60 : 0));
   }
   ctx.translate(s.x, s.y);
-  ctx.scale(1.15, 1.15);
+  ctx.scale(0.575, 1.15); // half as wide as before
   // glow so he stands out
   const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 80);
   g.addColorStop(0, 'rgba(255,230,102,0.55)');
@@ -98,15 +98,19 @@ export function drawSuperman() {
   ctx.beginPath(); ctx.arc(0, -24, 14, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#1a1a1a';
   ctx.beginPath(); ctx.arc(0, -27, 14, Math.PI, Math.PI * 2); ctx.fill();
-  // S emblem
+  // big S emblem filling the chest (drawn wider than tall to offset the thin body scale)
   ctx.fillStyle = '#ffd600';
   ctx.beginPath();
-  ctx.moveTo(-10, -6); ctx.lineTo(10, -6); ctx.lineTo(8, 14); ctx.lineTo(0, 22); ctx.lineTo(-8, 14);
+  ctx.moveTo(-21, -11); ctx.lineTo(21, -11); ctx.lineTo(17, 18); ctx.lineTo(0, 31); ctx.lineTo(-17, 18);
   ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#c62828'; ctx.stroke();
+  ctx.save();
+  ctx.scale(1.6, 1);
   ctx.fillStyle = '#c62828';
-  ctx.font = 'bold 20px sans-serif';
+  ctx.font = 'bold 40px sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('S', 0, 7);
+  ctx.fillText('S', 0, 9);
+  ctx.restore();
   ctx.restore();
 }
 
