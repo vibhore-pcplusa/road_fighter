@@ -1,6 +1,9 @@
 import { lanes, H, W } from '../core/constants.js';
 import { ui } from '../core/state.js';
 
+// 'lane' snaps lane to lane; 'free' (hold buttons) and 'tilt' (tilt the phone) steer pixel by pixel
+export const isFreeSteer = () => ui.settings.steerMode !== 'lane';
+
 export function createPlayer() {
   return {
     lane: 1,
@@ -16,7 +19,7 @@ export function createPlayer() {
 }
 
 export function moveLeft(state, playSound) {
-  if (ui.settings.steerMode === 'free') return;
+  if (isFreeSteer()) return;
   if (!state.running || state.paused || state.gameOver) return;
   // if (playSound) playSound("move", 0.5); // steering sound disabled for now (annoying)
   const p = state.player;
@@ -25,7 +28,7 @@ export function moveLeft(state, playSound) {
 }
 
 export function moveRight(state, playSound) {
-  if (ui.settings.steerMode === 'free') return;
+  if (isFreeSteer()) return;
   if (!state.running || state.paused || state.gameOver) return;
   // if (playSound) playSound("move", 0.5); // steering sound disabled for now (annoying)
   const p = state.player;
@@ -35,7 +38,7 @@ export function moveRight(state, playSound) {
 
 export function updatePlayerPosition(player) {
   player.x += (player.targetX - player.x) * 0.25;
-  if (ui.settings.steerMode === 'free') player.lane = nearestLane(player.x);
+  if (isFreeSteer()) player.lane = nearestLane(player.x);
 }
 
 // Free steering: nudge the car sideways a few pixels per frame (called every frame while a
@@ -46,6 +49,7 @@ export function steerFree(state, dir) {
   const p = state.player;
   const minX = W * 0.05 + p.width / 2 + 4;
   const maxX = W * 0.95 - p.width / 2 - 4;
+  // dir is -1 / +1 for buttons, or a fraction (-1..1) when steering by tilt
   p.targetX = Math.max(minX, Math.min(maxX, p.targetX + dir * FREE_STEP));
 }
 

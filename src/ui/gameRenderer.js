@@ -253,12 +253,15 @@ export function renderCanvasControls(controlImgs) {
     up: { x: cx, y: cy - 110, r: 50 },
     down: { x: cx, y: cy + 110, r: 50 },
     left: { x: cx - 105, y: cy, r: 70 },
-    right: { x: cx + 105, y: cy, r: 70 }
+    right: { x: cx + 105, y: cy, r: 70 },
+    nitro: { x: 110, y: H - 520, r: 62 } // NFS Race only
   };
   ui._controlPos = positions;
 
-  for (const k of ['up', 'down', 'left', 'right']) {
+  for (const k of ['up', 'down', 'left', 'right', 'nitro']) {
+    if (k === 'nitro') { if (state.difficultyMode === 'nfs') drawNitroButton(positions.nitro); continue; }
     if ((k === 'up' || k === 'down') && ui.settings.speedMode !== 'manual') continue; // auto speed: no pedals
+    if ((k === 'left' || k === 'right') && ui.settings.steerMode === 'tilt') continue; // tilt steering: no arrow buttons
     const img = controlImgs[k];
     const p = positions[k];
     const radius = p.r;
@@ -399,5 +402,34 @@ export function renderExplosion() {
   ctx.shadowBlur = 0;
   ctx.fillStyle = `rgba(255,255,255,${alpha})`;
   ctx.fillText('BOOM!', ex, textY);
+  ctx.restore();
+}
+
+
+// NFS Race: big NITRO button with a charge ring around it (hold to boost)
+function drawNitroButton(p) {
+  const n = state.nitro || { charge: 0, active: false };
+  const held = !!ui.activeControls.nitro;
+  const charge = Math.max(0, Math.min(1, n.charge / 100));
+  ctx.save();
+  ctx.beginPath(); ctx.arc(p.x, p.y + 4, p.r + 2, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill();
+  const g = ctx.createRadialGradient(p.x, p.y - p.r / 3, p.r / 5, p.x, p.y, p.r);
+  if (n.active || held) { g.addColorStop(0, '#ffcc4d'); g.addColorStop(1, '#ff5a00'); }
+  else { g.addColorStop(0, 'rgba(30,70,140,0.95)'); g.addColorStop(1, 'rgba(10,25,60,0.95)'); }
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill();
+  // charge ring
+  ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r - 3, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = charge > 0.25 ? '#4fc3f7' : '#ff5252';
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 40px sans-serif';
+  ctx.fillText('\u26A1', p.x, p.y - 8);
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText('NITRO', p.x, p.y + 28);
   ctx.restore();
 }

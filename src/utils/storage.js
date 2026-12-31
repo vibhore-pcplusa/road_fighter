@@ -99,7 +99,7 @@ export function loadSettings() {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     return {
       speedMode: parsed.speedMode === 'manual' ? 'manual' : 'auto',
-      steerMode: parsed.steerMode === 'free' ? 'free' : 'lane'
+      steerMode: (parsed.steerMode === 'free' || parsed.steerMode === 'tilt') ? parsed.steerMode : 'lane'
     };
   } catch (e) {
     return { ...DEFAULT_SETTINGS };

@@ -1,7 +1,7 @@
 import { ctx, W, H } from '../core/constants.js';
 import { state } from '../core/state.js';
 import { drawRoundedRect } from '../utils/helpers.js';
-import { RACE_DISTANCE, SUPERMAN_AT, PX_PER_METRE, raceSecondsLeft } from '../game/race.js';
+import { RACE_DISTANCE, SUPERMAN_AT, PX_PER_METRE, raceSecondsLeft, isNFS } from '../game/race.js';
 import { COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES as NUM } from '../game/raceConfig.js';
 
 const ROAD_X = W * 0.05, ROAD_W = W * 0.9;
@@ -135,7 +135,7 @@ export function drawRaceHUD(images) {
   drawRoundedRect(ctx, barX - 4, carY, 8, bottom - carY, 4);
   ctx.fill();
   // halfway marker (Superman)
-  SUPERMAN_AT.forEach((at, i) => {
+  if (!isNFS(state)) SUPERMAN_AT.forEach((at, i) => {
     const midY = bottom - (bottom - top) * (at / RACE_DISTANCE);
     ctx.fillStyle = state.supermanSpawned > i ? '#9e9e9e' : '#1976d2';
     ctx.beginPath(); ctx.arc(barX, midY, 9, 0, Math.PI * 2); ctx.fill();
@@ -144,6 +144,15 @@ export function drawRaceHUD(images) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('S', barX, midY + 1);
   });
+  // NFS: a dot for every rival on the progress bar
+  if (isNFS(state)) {
+    for (const r of state.rivals) {
+      const f = Math.max(0, Math.min(1, r.dist / RACE_DISTANCE));
+      ctx.fillStyle = '#' + r.color.toString(16).padStart(6, '0');
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(barX, bottom - (bottom - top) * f, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
   // flags
   ctx.font = '20px sans-serif';
   ctx.fillText('\uD83C\uDFC1', barX, top - 18);   // finish
@@ -163,6 +172,7 @@ export function drawRaceHUD(images) {
   }
   ctx.restore();
 
+  if (isNFS(state)) { drawNFSChip(); ctx.restore(); return; }
   // timer chip
   const left = raceSecondsLeft(state);
   const low = left <= 10;
@@ -220,4 +230,20 @@ export function drawRaceCountdown() {
     ctx.fillText('Get ready!', W / 2, H * 0.33 + 150);
     ctx.restore();
   }
+}
+
+const ORD = ['1ST', '2ND', '3RD', '4TH', '5TH', '6TH'];
+// NFS Race: race position chip (where the timer sits in the other race modes)
+function drawNFSChip() {
+  const pos = state.nfsPos || 1;
+  const total = (state.rivals ? state.rivals.length : 5) + 1;
+  const chipW = 170, chipH = 44, chipX = 372, chipY = 50;
+  ctx.fillStyle = pos === 1 ? 'rgba(255,193,7,0.95)' : 'rgba(0,0,0,0.65)';
+  drawRoundedRect(ctx, chipX, chipY, chipW, chipH, 22);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = pos === 1 ? '#1b1b1b' : '#fff';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('\uD83C\uDFC1 ' + ORD[Math.min(5, pos - 1)] + ' / ' + total, chipX + chipW / 2, chipY + chipH / 2 + 1);
 }

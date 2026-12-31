@@ -65,7 +65,7 @@ export const ui = {
   pauseLabel: 'Pause',
   panels: { save: false, leaders: false, controls: false, stats: false, shop: false, daily: false, settings: false },
   // speedMode: 'auto' (system controls speed) | 'manual' (accelerator + brake)
-  // steerMode: 'lane' (snap lane to lane) | 'free' (move pixel by pixel while held)
+  // steerMode: 'lane' (snap lane to lane) | 'free' (move pixel by pixel while held) | 'tilt' (tilt the phone)
   settings: { speedMode: 'auto', steerMode: 'lane' },
   shopTab: 'cars',
   toast: null,

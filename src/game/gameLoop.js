@@ -2,6 +2,7 @@ import { state, ui } from '../core/state.js';
 import { createPlayer } from './player.js';
 import { resetPowerups } from './powerups.js';
 import { resetRace } from './race.js';
+import { recalibrateTilt } from './tilt.js';
 import { playSound, stopBgMusic, playBgMusic } from '../audio/soundManager.js';
 import { setRoadOffset } from '../core/constants.js';
 
@@ -82,6 +83,7 @@ export function startGame(mode = state.difficultyMode || 'easy') {
   ui.pauseLabel = 'Pause';
   ui.saveName = '';
 
+  recalibrateTilt(); // current phone angle = straight ahead (tilt steering)
   playBgMusic();
 }
 

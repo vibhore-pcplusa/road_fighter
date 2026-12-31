@@ -168,7 +168,8 @@ const SETTINGS_SECTIONS = [
     key: 'steerMode', title: 'STEERING',
     options: [
       { value: 'lane', label: 'LANE', desc: 'Recommended. Each tap snaps the car to the next lane. Easy and precise.' },
-      { value: 'free', label: 'FREE', desc: 'Hold left or right to slide the car pixel by pixel. Release to stop.' }
+      { value: 'free', label: 'FREE', desc: 'Hold left or right to slide the car pixel by pixel. Release to stop.' },
+      { value: 'tilt', label: 'TILT', desc: 'Tilt your phone left or right to steer. The angle you hold at the start is straight ahead.' }
     ]
   }
 ];
@@ -179,10 +180,11 @@ function settingsLayout() {
   const boxes = [];
   SETTINGS_SECTIONS.forEach((sec, si) => {
     const top = y + 150 + si * 315;
-    const btnW = (w - 80 - 20) / 2;
+    const n = sec.options.length, gap = n > 2 ? 14 : 20;
+    const btnW = (w - 80 - gap * (n - 1)) / n;
     sec.options.forEach((opt, oi) => {
       boxes.push({ key: sec.key, value: opt.value, label: opt.label, desc: opt.desc,
-        x: x + 40 + oi * (btnW + 20), y: top + 44, w: btnW, h: 84, secTop: top, secTitle: sec.title, oi });
+        x: x + 40 + oi * (btnW + gap), y: top + 44, w: btnW, h: 84, secTop: top, secTitle: sec.title, oi });
     });
   });
   return { x, y, w, h, boxes };
@@ -263,7 +265,7 @@ export function drawSettingsPanel() {
     ctx.fill();
     if (!on) { ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.stroke(); }
     ctx.fillStyle = on ? '#1b2a4a' : '#fff';
-    ctx.font = 'bold 34px sans-serif';
+    ctx.font = (L.boxes.filter((q) => q.key === b.key).length > 2 ? 'bold 30px' : 'bold 34px') + ' sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText((on ? '✓ ' : '') + b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
     if (on) {
@@ -493,7 +495,9 @@ export function drawStatsPanel() {
           ctx.fillText(String(run.score), x + 92, mid - 12);
           ctx.fillStyle = 'rgba(255,255,255,0.65)';
           ctx.font = '20px sans-serif';
-          ctx.fillText(run.mode === 'race'
+          ctx.fillText(run.mode === 'nfs'
+            ? `🏎️ NFS Race  P${run.pos}/6  •  ${run.coins} coins`
+            : run.mode === 'race'
             ? `🏁 ${run.d3 ? '3D ' : ''}Race ${run.won ? 'WIN ' + run.time + 's' : 'lost at ' + run.distance + 'm'}  •  ${run.coins} coins`
             : `${run.distance}m  •  ${run.coins} coins`, x + 92, mid + 14);
           ctx.textAlign = 'right';

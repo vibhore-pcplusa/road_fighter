@@ -49,11 +49,13 @@ export function getStartButtons() {
   const hardY = easyY + h + gap;
   const raceY = hardY + h + gap;
   const race3dY = raceY + h + gap;
+  const nfsY = race3dY + h + gap;
   return {
     easy: { x, y: easyY, w, h },
     hard: { x, y: hardY, w, h },
     race: { x, y: raceY, w, h },
-    race3d: { x, y: race3dY, w, h }
+    race3d: { x, y: race3dY, w, h },
+    nfs: { x, y: nfsY, w, h }
   };
 }
 
@@ -144,6 +146,7 @@ export function drawStartScreen() {
   drawStartBtn(sb.hard, "#EA4335", "HARD (Day/Night)");
   drawStartBtn(sb.race, "#fb8c00", "\uD83C\uDFC1 SINGLE RACE (2 Km)");
   drawStartBtn(sb.race3d, "#7e57c2", "\uD83C\uDFC1 SINGLE RACE (3D)");
+  drawStartBtn(sb.nfs, "#00acc1", "\uD83C\uDFCE\uFE0F NFS RACE (3D)");
 
   ctx.restore();
 }
@@ -224,7 +227,12 @@ export function drawSteerHint() {
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0,0,0,0.7)';
   ctx.shadowBlur = 6;
-  ctx.fillText('\u25C0  TAP', W * 0.25, H * 0.42);
-  ctx.fillText('TAP  \u25B6', W * 0.75, H * 0.42);
+  if (ui.settings.steerMode === 'tilt') {
+    ctx.fillText('\u25C0  TILT LEFT', W * 0.25, H * 0.42);
+    ctx.fillText('TILT RIGHT  \u25B6', W * 0.75, H * 0.42);
+  } else {
+    ctx.fillText('\u25C0  TAP', W * 0.25, H * 0.42);
+    ctx.fillText('TAP  \u25B6', W * 0.75, H * 0.42);
+  }
   ctx.restore();
 }

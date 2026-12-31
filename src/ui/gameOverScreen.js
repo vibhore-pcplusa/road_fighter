@@ -1,7 +1,7 @@
 import { ctx, W, H } from '../core/constants.js';
 import { drawRoundedRect } from '../utils/helpers.js';
 import { state, ui } from '../core/state.js';
-import { isRace, is3D, raceSecondsUsed, REVIVE_TIME_SECONDS, REVIVE_SHIELD_SECONDS } from '../game/race.js';
+import { isRace, is3D, isNFS, raceSecondsUsed, REVIVE_TIME_SECONDS, REVIVE_SHIELD_SECONDS } from '../game/race.js';
 
 // Canvas-space rectangle of the name box (the DOM <input> is laid exactly over it).
 export function getNamePromptRect() {
@@ -33,7 +33,7 @@ export function drawGameOverOverlay(drawExplosion) {
   panelGradient.addColorStop(0, "#223255");
   panelGradient.addColorStop(1, "#0d1426");
   ctx.fillStyle = panelGradient;
-  ctx.strokeStyle = (isRace(state) && state.raceResult === 'win') ? "#4cd964" : "#ffcf5c";
+  ctx.strokeStyle = (isNFS(state) ? (state.nfsPos || 6) <= 3 : (isRace(state) && state.raceResult === 'win')) ? "#4cd964" : "#ffcf5c";
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, panelX, panelY, panelW, panelH, 24);
   ctx.fill();
@@ -57,7 +57,26 @@ export function drawGameOverOverlay(drawExplosion) {
     distanceText = "Distance: " + Math.floor(state.distance) + " m";
   }
 
-  if (won) {
+  if (isNFS(state)) {
+    // NFS Race result: your finishing place among six racers
+    const pos = state.nfsPos || 6;
+    const names = ['1ST PLACE!', '2ND PLACE', '3RD PLACE', '4TH PLACE', '5TH PLACE', '6TH PLACE'];
+    ctx.fillStyle = pos === 1 ? '#ffd54f' : pos <= 3 ? '#7CFC9A' : '#ffffff';
+    ctx.font = 'bold 46px sans-serif';
+    ctx.fillText(names[Math.min(5, pos - 1)], W / 2, panelY + 84);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(pos === 1 ? '\uD83C\uDFC6 NFS Race champion!' : pos <= 3 ? '\uD83E\uDD48 On the podium!' : 'Rivals were faster this time', W / 2, panelY + 126);
+    ctx.fillStyle = '#87CEEB';
+    ctx.font = '24px sans-serif';
+    ctx.fillText('2 Km in ' + (Math.round(raceSecondsUsed(state) * 10) / 10) + 's  \u2022  beat ' + (6 - pos) + ' of 5 rivals', W / 2, panelY + 164);
+    ctx.fillStyle = '#cfe8ff';
+    ctx.font = '22px sans-serif';
+    ctx.fillText('Prize +' + (state.nfsPrize || 0) + ' coins', W / 2, panelY + 196);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '30px sans-serif';
+    ctx.fillText('Final Score: ' + state.score, W / 2, panelY + 238);
+  } else if (won) {
     // Single race, finished in time
     const used = Math.round(raceSecondsUsed(state) * 10) / 10;
     const times = (state.lastRuns || []).filter((r) => r.mode === 'race' && r.won && !!r.d3 === is3D(state)).map((r) => r.time);
@@ -94,7 +113,7 @@ export function drawGameOverOverlay(drawExplosion) {
   } else {
     ctx.fillStyle = "#dbe7ff";
     ctx.font = "28px sans-serif";
-    ctx.fillText(race ? (won ? "Can you go even faster?" : "Try again, you can make it!") : "Tap the button below to race again", W / 2, panelY + (won ? 268 : 242));
+    ctx.fillText(isNFS(state) ? ((state.nfsPos || 6) === 1 ? "Defend your title!" : "Beat them next time!") : race ? (won ? "Can you go even faster?" : "Try again, you can make it!") : "Tap the button below to race again", W / 2, panelY + (won || isNFS(state) ? 268 : 242));
 
     ctx.fillStyle = "#ff5d73";
     ctx.strokeStyle = "#fff";
@@ -105,7 +124,7 @@ export function drawGameOverOverlay(drawExplosion) {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 28px sans-serif";
-    ctx.fillText(race ? (won ? "Race Again" : "Try Again") : "Restart", W / 2, buttonY + 39);
+    ctx.fillText(race ? ((won || isNFS(state)) ? "Race Again" : "Try Again") : "Restart", W / 2, buttonY + 39);
   }
 
   ctx.fillStyle = "#fff";

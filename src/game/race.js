@@ -2,6 +2,7 @@ import { lanes, H } from '../core/constants.js';
 import { addFloatingText } from './floatingText.js';
 import { playSound } from '../audio/soundManager.js';
 import { COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES } from './raceConfig.js';
+import { initNFS, updateNFS } from './nfs.js';
 
 // "Single Race" mode: drive 2 km before a 60 second countdown reaches zero.
 // Halfway (500 m) Superman flies up the left side of the road from behind your car and
@@ -20,8 +21,10 @@ export const PX_PER_METRE = 10;
 const FPS = 60;
 
 // 'race' = Single Race (2D), 'race3d' = Single Race (3D): identical rules, different renderer
-export const isRace = (state) => state.difficultyMode === 'race' || state.difficultyMode === 'race3d';
-export const is3D = (state) => state.difficultyMode === 'race3d';
+// 'nfs' = NFS Race: night street race against AI rivals (always 3D, no clock, wrecks instead of game over)
+export const isRace = (state) => state.difficultyMode === 'race' || state.difficultyMode === 'race3d' || state.difficultyMode === 'nfs';
+export const is3D = (state) => state.difficultyMode === 'race3d' || state.difficultyMode === 'nfs';
+export const isNFS = (state) => state.difficultyMode === 'nfs';
 
 export function resetRace(state) {
   state.raceFramesLeft = RACE_SECONDS * FPS;
@@ -34,11 +37,13 @@ export function resetRace(state) {
   state.supermanSpawned = 0; // how many Supermen have appeared so far
   state.reviveUsed = false; // one ad-revive per race
   state.reviveOffer = null; // { reason: 'crash' | 'timeup' } while the revive prompt is open
+  if (isNFS(state)) initNFS(state); else { state.rivals = []; state.nitro = null; state.invuln = 0; state.shake = 0; }
 }
 
 // Called once per running frame (after distance has been advanced).
 // Returns 'win' or 'timeup' when the race has just ended, otherwise null.
-export function updateRace(state, collides) {
+export function updateRace(state, collides, nitroHeld) {
+  if (isNFS(state)) return updateNFS(state, nitroHeld, state.raceCountdown <= COUNTDOWN_GO);
   state.raceElapsed++;
   state.raceFramesLeft--;
 

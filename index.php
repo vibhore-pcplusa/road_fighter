@@ -53,6 +53,7 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . 
           <button class="quick-action" data-panel="settings" style="background-color: #455A64;"><span class="qa-icon">🎮</span>Controls Setup</button>
           <button class="quick-action" data-panel="controls" style="background-color: #F57C00;"><span class="qa-icon">❓</span>Help</button>
           <button class="quick-action" data-panel="share" style="background-color: #C2185B;"><span class="qa-icon">📤</span>Share</button>
+          <button class="quick-action" id="exitAppBtn" data-panel="exit" style="background-color: #546E7A; display: none;"><span class="qa-icon">🚪</span>Exit</button>
       </div>
     </div>
     <canvas id="game" width="720" height="1200"></canvas> <!-- increased logical canvas default -->

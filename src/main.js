@@ -7,6 +7,8 @@ import { clampSpeed, drawRoundedRect, $id, getSpeedKmh } from './utils/helpers.j
 import { loadSettings, saveSettings, loadLeadersFromStorage, saveLeadersToStorage, addLeaderEntry, loadPlayerStats, savePlayerStats, loadInventory, saveInventory } from './utils/storage.js';
 import { checkDailyReset, loadDailyData, getActiveMissions, claimDailyLogin, claimDailyMission, canPlayRPS, getRPSPlays, getRPSPlaysLeft, incrementRPSPlays, addRPSBonusPlay } from './utils/dailyTracker.js';
 import { getCPUChoice, playRPS, RPS_CHOICES, RPS_RESULTS } from './utils/rpsGame.js';
+import { tiltAmount, startTilt, recalibrateTilt } from './game/tilt.js';
+import { nfsWreck, nfsFinish, NITRO_SPEED_FACTOR } from './game/nfs.js';
 import { createPlayer, moveLeft, moveRight, steerFree, nearestLane, updatePlayerPosition } from './game/player.js';
 import { spawnObstacle, updateObstacles } from './game/obstacles.js';
 import { spawnCoin, updateCoins } from './game/coins.js';
@@ -18,7 +20,7 @@ import { resetToIdleScreen, startGame, togglePause } from './game/gameLoop.js';
 import { drawRoad, drawStartScreen, getStartButtons, getControlsSetupRect, drawHUD, drawLoadingScreen, drawSteerHint } from './ui/rendering.js';
 import { drawGameOverOverlay, getNamePromptRect, drawReviveOffer, getReviveRects } from './ui/gameOverScreen.js';
 import { HELP_PANEL, SETTINGS_PANEL, settingsHitTest, drawSettingsPanel, LEADERS_PANEL, drawLeadersPanel, drawControlsPanel, drawStatsPanel, drawShopPanel, drawDailyPanel, GUN_UPGRADE_COST } from './ui/panels.js';
-import { isRace, is3D, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft, REVIVE_TIME_SECONDS, REVIVE_SHIELD_SECONDS } from './game/race.js';
+import { isRace, is3D, isNFS, updateRace, COUNTDOWN_FRAMES, COUNTDOWN_GO, COUNTDOWN_NUM_FRAMES, RACE_DISTANCE, raceSecondsUsed, raceSecondsLeft, REVIVE_TIME_SECONDS, REVIVE_SHIELD_SECONDS } from './game/race.js';
 import { drawRaceLines, drawSuperman, drawRaceHUD, drawRaceCountdown } from './ui/raceRenderer.js';
 import { renderGameObjects, renderCanvasControls, renderExplosion } from './ui/gameRenderer.js';
 import { drawShieldChip } from './ui/powerupRenderer.js';
@@ -111,8 +113,8 @@ function drawToastMessage() {
 
 // three.js is only downloaded when the player starts a 3D race
 let race3dMod = null;
-function start3DRace() {
-  const go = () => { startGame('race3d'); };
+function start3DRace(mode = 'race3d') {
+  const go = () => { startGame(mode); };
   if (race3dMod) { go(); return; }
   ui.toast = 'Loading 3D...';
   import('./three/race3d.js').then((m) => {
@@ -235,8 +237,17 @@ function update() {
     const progress = (state.distance % 400) / 400;
     state.speedTarget = Math.min(state.maxSpeed, state.minSpeed + 1 + 2 * progress);
   }
+  // NFS Race: nitro boost (the tank state itself is updated in updateRace below)
+  const nitroHeld = !!(ui.activeControls.nitro || keys['n'] || keys['shift']);
+  const nitroOn = isNFS(state) && state.nitro && state.nitro.active;
+  if (nitroOn) state.speedTarget = state.speedTarget * NITRO_SPEED_FACTOR + 1;
 
-  if (ui.settings.steerMode === 'free') {
+  if (ui.settings.steerMode === 'tilt') {
+    // tilt the phone to steer (keyboard still works for testing on a computer)
+    steerFree(state, tiltAmount() * 1.1);
+    if (keys['arrowleft'] || keys['a']) steerFree(state, -1);
+    if (keys['arrowright'] || keys['d']) steerFree(state, 1);
+  } else if (ui.settings.steerMode === 'free') {
     if (ui.activeControls.left || keys['arrowleft'] || keys['a']) steerFree(state, -1);
     if (ui.activeControls.right || keys['arrowright'] || keys['d']) steerFree(state, 1);
   } else {
@@ -249,7 +260,7 @@ function update() {
     state.speed = state.speedTarget;
   }
 
-  state.speed = Math.max(0, Math.min(state.maxSpeed, state.speed));
+  state.speed = Math.max(0, Math.min(nitroOn ? state.maxSpeed * NITRO_SPEED_FACTOR + 1 : state.maxSpeed, state.speed));
 
   state.spawnTimer++;
   if (state.spawnTimer >= state.spawnInterval) {
@@ -275,13 +286,22 @@ function update() {
   state.distance += state.speed * 0.1;
 
   if (isRace(state)) {
-    const result = updateRace(state, collides);
+    const nitroWas = !!(state.nitro && state.nitro.active);
+    const result = updateRace(state, collides, nitroHeld);
+    if (isNFS(state) && state.nitro && state.nitro.active && !nitroWas) playSound('nitro');
     if (result) {
       state.raceResult = result;
       state.player.alive = false;
       state.running = false;
       stopBgMusic();
-      if (result === 'win') {
+      if (isNFS(state)) {
+        // finishing place decides the prize: 1st 300, 2nd 200, 3rd 100, 4th 50 coins
+        const pos = nfsFinish(state);
+        state.raceBonus = state.nfsPrize;
+        state.scoreFromCoins = (state.scoreFromCoins || 0) + state.nfsPrize;
+        state.score += state.nfsPrize;
+        playSound(pos <= 3 ? 'raceWin' : 'claim');
+      } else if (result === 'win') {
         // faster finish = bigger bonus: 10 points per second left on the clock
         state.raceBonus = Math.round(raceSecondsLeft(state) * 10);
         state.score += state.raceBonus;
@@ -339,6 +359,16 @@ function update() {
     };
 
     if (collides(objBox, pBox)) {
+      if (isNFS(state)) {
+        // NFS: no game over. A hit is a wreck: the car is thrown clear of the traffic and loses speed.
+        if (state.invuln > 0 || state.shieldFrames > 0) {
+          if (state.shieldFrames > 0) destroyObstacle(state, oi, o.type === 'car' ? 50 : 10, true);
+          continue;
+        }
+        destroyObstacle(state, oi, 0, true);
+        nfsWreck(state);
+        continue;
+      }
       if (state.shieldFrames > 0) {
         // shield active: nothing can hurt us, and ramming a car destroys it
         destroyObstacle(state, oi, o.type === 'car' ? 50 : 10, true);
@@ -610,8 +640,9 @@ function prepareGameOverState() {
   };
   if (isRace(state)) {
     run.mode = 'race';
-    run.d3 = state.difficultyMode === 'race3d';
+    run.d3 = is3D(state);
     run.won = state.raceResult === 'win';
+    if (isNFS(state)) { run.mode = 'nfs'; run.pos = state.nfsPos; run.won = state.nfsPos === 1; }
     run.time = Math.round(raceSecondsUsed(state) * 10) / 10;
   }
   state.lastRuns.unshift(run);
@@ -679,8 +710,10 @@ function getControlKey(x, y) {
   if (ui._controlPos) {
     // Pick the nearest button whose (slightly enlarged) touch area contains the point.
     let best = null, bestDist = Infinity;
-    for (const k of ['up', 'down', 'left', 'right']) {
+    for (const k of ['up', 'down', 'left', 'right', 'nitro']) {
       if ((k === 'up' || k === 'down') && ui.settings.speedMode !== 'manual') continue; // hidden in auto mode
+      if (k === 'nitro' && !isNFS(state)) continue;
+      if ((k === 'left' || k === 'right') && ui.settings.steerMode === 'tilt') continue; // no arrow buttons in tilt mode
       const p = ui._controlPos[k];
       const d = Math.hypot(x - p.x, y - p.y);
       if (d <= p.r * 1.2 && d < bestDist) {
@@ -694,7 +727,7 @@ function getControlKey(x, y) {
   // Tap-to-steer: anywhere else on the screen, the left half steers left and the right half
   // steers right (the Pause button area is excluded so it stays tappable).
   const onPauseButton = x < 160 && y < 115;
-  if (!onPauseButton) {
+  if (!onPauseButton && ui.settings.steerMode !== 'tilt') {
     return x < W / 2 ? 'left' : 'right';
   }
   return null;
@@ -703,6 +736,18 @@ function getControlKey(x, y) {
 function applySetting(key, value) {
   ui.settings[key] = value;
   saveSettings(ui.settings);
+  if (key === 'steerMode' && value === 'tilt') {
+    // needs the motion sensor (and, on iPhone, a permission tap): fall back to lane steering if unavailable
+    startTilt().then((ok) => {
+      if (ok) { recalibrateTilt(); ui.toast = 'Tilt on: hold your phone how you like'; }
+      else {
+        ui.settings.steerMode = 'lane';
+        saveSettings(ui.settings);
+        ui.toast = 'Tilt is not available on this device';
+      }
+      setTimeout(() => ui.toast = null, 2400);
+    });
+  }
   if (key === 'steerMode' && value === 'lane' && state.player) {
     // leaving free steering: snap to the nearest lane
     state.player.lane = nearestLane(state.player.x);
@@ -974,7 +1019,9 @@ function handleCanvasPointer(x, y) {
     } else if (rectContains(sb.race.x, sb.race.y, sb.race.w, sb.race.h, x, y)) {
       startGame('race');
     } else if (rectContains(sb.race3d.x, sb.race3d.y, sb.race3d.w, sb.race3d.h, x, y)) {
-      start3DRace();
+      start3DRace('race3d');
+    } else if (rectContains(sb.nfs.x, sb.nfs.y, sb.nfs.w, sb.nfs.h, x, y)) {
+      start3DRace('nfs');
     }
     return;
   }
@@ -1277,10 +1324,16 @@ function setupUI() {
             window.open(shareUrl, '_blank');
           }
         }
+        if (panel === 'exit') {
+          try { window.AndroidApp.exitApp(); } catch (e) { }
+        }
         quickMenu.classList.remove('open');
         settingsToggle.setAttribute('aria-expanded', 'false');
       });
     });
+    // "Exit" only makes sense inside the Android app (a browser tab can't be closed by a page)
+    const exitBtn = document.getElementById('exitAppBtn');
+    if (exitBtn && window.AndroidApp && typeof window.AndroidApp.exitApp === 'function') exitBtn.style.display = '';
   }
 
   // Dim the game behind the quick menu while it is open (and keep it in sync however it closes).
@@ -1426,6 +1479,10 @@ preloadAssets().then(() => {
     state.lastRuns = stats.lastRuns;
 
     ui.settings = loadSettings();
+    if (ui.settings.steerMode === 'tilt') {
+      // restore tilt steering after a restart; if the sensor is not available fall back to lanes
+      startTilt().then((ok) => { if (!ok) { ui.settings.steerMode = 'lane'; saveSettings(ui.settings); } });
+    }
     const inv = loadInventory();
     state.unlockedCars = inv.unlockedCars;
     state.selectedCar = inv.selectedCar;
