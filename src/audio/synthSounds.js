@@ -11,6 +11,8 @@ function ac() {
   return actx;
 }
 
+export function audioContext() { return ac(); }
+
 // One note: frequency (or [from,to] glide), start offset, length, wave shape, volume.
 function tone(c, freq, at, dur, type = 'sine', vol = 0.25) {
   const t0 = c.currentTime + at;

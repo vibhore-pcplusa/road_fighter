@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { canvas, ctx, W, H } from '../core/constants.js';
 import { state } from '../core/state.js';
 import { RACE_DISTANCE, isNFS } from '../game/race.js';
+import { drawRoundedRect } from '../utils/helpers.js';
 
 // 3D renderer for "Single Race (3D)". The game logic (state, traffic, timer, Superman...) is the
 // same as the 2D race; this module only DRAWS that state in 3D, on a WebGL canvas that sits
@@ -215,7 +216,7 @@ const B_TINTS = ['#00e5ff', '#ff2bd6', '#ffd54a'];
 
 function buildNight() {
   N.road = nightRoadTexture();
-  N.road.repeat.set(1, 600 / 4);
+  N.road.repeat.set(1, 1); // the road's UVs are set per vertex (see buildNightRoadGeometry)
   N.bMat = {};
   for (const [k, [w, h]] of Object.entries(B_DIMS)) {
     N.bMat[k] = B_TINTS.map((t) => new THREE.MeshBasicMaterial({ map: windowTexture(w, h, t) }));
@@ -483,6 +484,7 @@ function init() {
   roadTex.repeat.set(1, 600 / 4);
   roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, 600), new THREE.MeshLambertMaterial({ map: roadTex }));
   roadMesh.rotation.x = -Math.PI / 2; roadMesh.position.set(0, 0, -250);
+  roadGeoDay = roadMesh.geometry;
   scene.add(roadMesh);
   for (const sx of [-1, 1]) { // kerbs
     const k = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 600), mat(0xcfcfcf));
@@ -523,7 +525,7 @@ function init() {
 }
 
 let carKey = '';
-let kerbDayMat = null, stars = null, skyline = null;
+let kerbDayMat = null, stars = null, skyline = null, roadGeoDay = null;
 function buildNightObjects() {
   // stars
   const n = 260, pos = new Float32Array(n * 3);
@@ -535,8 +537,8 @@ function buildNightObjects() {
   stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.9, sizeAttenuation: false, fog: false }));
   scene.add(stars);
   // distant skyline and horizon glow (a fixed backdrop)
-  skyline = new THREE.Mesh(new THREE.PlaneGeometry(150, 46), new THREE.MeshBasicMaterial({ map: skylineTexture(), transparent: true, depthWrite: false, fog: false }));
-  skyline.position.set(0, 17, -102); skyline.renderOrder = -1;
+  skyline = new THREE.Mesh(new THREE.PlaneGeometry(225, 69), new THREE.MeshBasicMaterial({ map: skylineTexture(), transparent: true, depthWrite: false, fog: false }));
+  skyline.position.set(0, 25, -160); skyline.renderOrder = -1;
   scene.add(skyline);
   // nitro flames
   flameGroup = new THREE.Group();
@@ -560,13 +562,29 @@ function buildNightObjects() {
   }
 }
 
+function buildNightRoadGeometry() {
+  if (N.roadGeo) return;
+  const g = new THREE.PlaneGeometry(ROAD_W, 600, 1, 500);
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const z = -250 - pos.getY(i);                  // world z of this vertex (the plane is laid flat, centred at z = -250)
+    const d = z < 0 ? invMapZ(-z) : -z;            // how far ahead (game units) this stretch of road really is
+    uv.setY(i, d / 4);                              // one texture period = 4 units
+  }
+  uv.needsUpdate = true;
+  N.roadGeo = g;
+}
+
 function applyTheme(name) {
   theme = name;
   const night = name === 'nfs';
   if (night && !N.road) { buildNight(); buildNightObjects(); kerbDayMat = kerbL.material; }
   const bg = night ? 0x12102b : SKY;
   scene.background = new THREE.Color(bg);
-  scene.fog = night ? new THREE.Fog(bg, 12, 50) : new THREE.Fog(bg, 22, 62);
+  scene.fog = night ? new THREE.Fog(bg, 24, 105) : new THREE.Fog(bg, 22, 62);
+  farK = night ? FAR_K : 0;
+  camera.far = night ? 220 : 120; camera.updateProjectionMatrix();
+  if (night) { buildNightRoadGeometry(); roadMesh.geometry = N.roadGeo; } else { roadMesh.geometry = roadGeoDay; }
   hemiLight.color.set(night ? 0x7a84d8 : 0xffffff); hemiLight.groundColor.set(night ? 0x1a1a33 : 0x557755); hemiLight.intensity = night ? 0.8 : 0.95;
   sunLight.color.set(night ? 0x9ab0ff : 0xffffff); sunLight.intensity = night ? 0.4 : 0.8;
   grassMesh.material.color.set(night ? 0x0a0b17 : 0x3f8f3a);
@@ -597,7 +615,14 @@ function syncList(map, items, make, update, key) {
 
 const wx = (x) => (x - W / 2) * XS;
 const lanesX = (l) => [W * 0.18, W * 0.5, W * 0.82][l];
-const wz = (y) => (y - pcy) * ZS;
+// NFS Race stretches the far field so the world seems to reach far into the distance: things near the car keep
+// their true spacing (collisions stay exact), things further ahead are pushed back more and more, so they
+// appear small at the horizon and grow as they come closer.
+let farK = 0;
+const FAR_K = 0.05;
+const mapZ = (d) => (d > 0 ? -(d + farK * d * d) : -d);  // d = distance ahead in world units (before stretching)
+const invMapZ = (m) => (farK > 0 ? (-1 + Math.sqrt(1 + 4 * farK * m)) / (2 * farK) : m);
+const wz = (y) => mapZ((pcy - y) * ZS);
 const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
 function makeTree(t) {
@@ -655,8 +680,8 @@ export function render3D() {
   startGate.position.set(0, 0, state.distance * 10 * ZS);
   startGate.visible = startGate.position.z < 40;
   startGate.children.forEach((c, i) => { c.visible = !nfs || i === 0; }); // NFS: just the checkered grid line
-  finishGate.position.set(0, 0, (state.distance - RACE_DISTANCE) * 10 * ZS);
-  finishGate.visible = finishGate.position.z > -70;
+  finishGate.position.set(0, 0, mapZ((RACE_DISTANCE - state.distance) * 10 * ZS));
+  finishGate.visible = finishGate.position.z > (nfs ? -110 : -70);
 
   // chase camera: behind and above the car, following it a little sideways
   const cx = px * 0.55;
@@ -707,10 +732,10 @@ export function render3D() {
   syncList(maps.rivals, nfs ? (state.rivals || []) : [], (r) => {
     return makeNFSCar(r.color, r.style || 'sport', { glow: r.color }); // gloss paint, rims, neon underglow
   }, (m, r) => {
-    const z = (state.distance - r.dist) * 10 * ZS;
+    const z = mapZ((r.dist - state.distance) * 10 * ZS);
     m.position.set(wx(r.x), 0, z);
     m.rotation.y = -(lanesX(r.lane) - r.x) * 0.002;
-    m.visible = z < 11 && z > -62;
+    m.visible = z < 11 && z > -125;
   }, (r) => String(r.color));
 
   syncList(maps.obstacles, state.obstacles, (o) => {
@@ -789,13 +814,37 @@ export function render3D() {
 }
 
 // Floating texts (+BONUS, SUPERMAN...) are 2D overlays, positioned over the projected 3D spot.
+// Your race position, floating above your own car (5 at the start, 1 when you lead)
+function drawPlayerRank() {
+  const p = state.player;
+  if (!p || !p.alive) return;
+  const pos = state.nfsPos || 1, total = (state.rivals ? state.rivals.length : 5) + 1;
+  const pt = projectToCanvas(p.x, pcy, 2.7);
+  const first = pos === 1;
+  ctx.save();
+  ctx.translate(pt.x, pt.y - 34);
+  const bw = 112, bh = 56;
+  ctx.fillStyle = first ? 'rgba(255,193,7,0.95)' : 'rgba(10,14,34,0.8)';
+  ctx.strokeStyle = first ? '#fff' : '#00e5ff'; ctx.lineWidth = 3;
+  drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 16); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-9, bh / 2); ctx.lineTo(0, bh / 2 + 10); ctx.lineTo(9, bh / 2); ctx.closePath(); ctx.fill(); // pointer to the car
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = first ? '#1b1b1b' : '#ffffff';
+  ctx.font = 'bold 40px sans-serif';
+  ctx.fillText(String(pos), -14, 2);
+  ctx.font = 'bold 20px sans-serif';
+  ctx.fillText('/' + total, 24, 8);
+  ctx.restore();
+}
+
 export function drawFloatingTexts3D() {
   if (isNFS(state) && state.rivals) {
     for (const r of state.rivals) {
-      const z = (state.distance - r.dist) * 10 * ZS;
-      if (z > 6 || z < -40) continue;
-      const pt = projectToCanvas(r.x, pcy + z / ZS, 2.6);
-      const k = Math.max(0.55, 1 - Math.abs(z) / 60);
+      const z = mapZ((r.dist - state.distance) * 10 * ZS);
+      if (z > 6 || z < -60) continue;
+      const v = new THREE.Vector3(wx(r.x), 2.6, z).project(camera);
+      const pt = { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+      const k = Math.max(0.5, 1 - Math.abs(z) / 80);
       ctx.save();
       ctx.font = 'bold ' + Math.round(22 * k) + 'px sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -804,6 +853,7 @@ export function drawFloatingTexts3D() {
       ctx.strokeText(r.name, pt.x, pt.y); ctx.fillText(r.name, pt.x, pt.y);
       ctx.restore();
     }
+    drawPlayerRank();
   }
   for (const tx of state.floatingTexts) {
     const elapsed = Date.now() - tx.startTime;

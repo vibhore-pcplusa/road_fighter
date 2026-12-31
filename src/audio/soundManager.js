@@ -1,4 +1,5 @@
 import { hasSynthSound, playSynth } from './synthSounds.js';
+import { startNFSMusic, stopNFSMusic } from './nfsMusic.js';
 
 const sounds = {
   accelerate: new Audio("assets/sounds/accelerate.mp3"),
@@ -70,7 +71,12 @@ export function stopAllActiveSounds() {
   }
 }
 
+// Which background track plays: the usual file, or the generated NFS Race soundtrack
+let musicTrack = 'default';
+export function setMusicTrack(track) { musicTrack = track === 'nfs' ? 'nfs' : 'default'; }
+
 export function playBgMusic() {
+  if (musicTrack === 'nfs') { try { startNFSMusic(); } catch (e) {} return; }
   try {
     sounds.bg.currentTime = 0;
     sounds.bg.play().catch(() => {});
@@ -78,6 +84,7 @@ export function playBgMusic() {
 }
 
 export function stopBgMusic() {
+  try { stopNFSMusic(); } catch (e) {}
   try {
     sounds.bg.pause();
   } catch (e) {}

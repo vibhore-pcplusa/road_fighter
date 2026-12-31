@@ -1,4 +1,5 @@
 import { lanes } from '../core/constants.js';
+import { ui } from '../core/state.js';
 import { addFloatingText } from './floatingText.js';
 import { playSound } from '../audio/soundManager.js';
 import { nearestLane } from './player.js';
@@ -16,11 +17,11 @@ export const NITRO_SPEED_FACTOR = 1.45;
 const PX_PER_METRE = 10;
 
 const GRID = [
-  { name: 'VIPER', style: 'muscle', color: 0xd32f2f, lane: 0, start: 6, f: 1.015 },
-  { name: 'NOVA', style: 'sport', color: 0x1e63d6, lane: 2, start: 6, f: 0.99 },
-  { name: 'GHOST', style: 'sport', color: 0x9c27b0, lane: 1, start: 18, f: 1.03 },
-  { name: 'RAZOR', style: 'muscle', color: 0x00bcd4, lane: 0, start: 28, f: 0.965 },
-  { name: 'BLAZE', style: 'sport', color: 0xff6d00, lane: 2, start: 28, f: 1.0 }
+  { name: 'VIPER', style: 'muscle', color: 0xd32f2f, lane: 0, start: 6, f: 1.015 },    // unchanged
+  { name: 'NOVA', style: 'sport', color: 0x1e63d6, lane: 2, start: 6, f: 1.188 },      // 20% faster than before (0.99)
+  { name: 'GHOST', style: 'sport', color: 0x9c27b0, lane: 1, start: 18, f: 1.2875 },   // 25% faster than before (1.03)
+  { name: 'RAZOR', style: 'muscle', color: 0x00bcd4, lane: 0, start: -4, f: 0.90 },    // x0.90 (10% slower than the pace); starts behind you
+  { name: 'BLAZE', style: 'sport', color: 0xff6d00, lane: 2, start: 28, f: 1.15 }      // 15% faster than before (1.0)
 ];
 
 export function initNFS(state) {
@@ -32,12 +33,14 @@ export function initNFS(state) {
   state.nitro = { charge: 100, active: false };
   state.invuln = 0;
   state.shake = 0;
-  state.nfsPos = GRID.length + 1;
+  state.nfsPos = 1 + state.rivals.filter((r) => r.dist > 0).length; // 5th at the start: RAZOR starts behind you
   state.nfsPrize = 0;
 }
 
-// The pace the AI follows (same curve as the Auto speed mode: it rises with every 400 m level)
+// The pace the rivals follow. Auto speed: the usual curve that rises with every 400 m level.
+// Manual speed: the speed YOU have set (without nitro or wrecks), so they stay close however you drive.
 function paceSpeed(state) {
+  if (ui.settings.speedMode === 'manual') return Math.max(1, state.speedTarget);
   const progress = (state.distance % 400) / 400;
   return Math.min(state.maxSpeed, state.minSpeed + 1 + 2 * progress);
 }
@@ -72,8 +75,8 @@ export function updateNFS(state, wantNitro, canBoost) {
   const playerLane = nearestLane(p.x);
   for (const r of state.rivals) {
     const gap = r.dist - state.distance; // > 0: ahead of the player
-    // rubber band: keep the pack in sight (slower when far ahead, quicker when far behind)
-    const band = Math.max(-0.14, Math.min(0.12, -gap / 1400));
+    // rubber band (half as strong as before): slower when far ahead, quicker when far behind
+    const band = Math.max(-0.07, Math.min(0.06, -gap / 2800));
     r.dist += pace * (r.f + band) / 60;
     if (!r.finished && r.dist >= NFS_DISTANCE) { r.finished = true; r.finishAt = state.raceElapsed; }
 

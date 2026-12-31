@@ -240,7 +240,8 @@ function update() {
   // NFS Race: nitro boost (the tank state itself is updated in updateRace below)
   const nitroHeld = !!(ui.activeControls.nitro || keys['n'] || keys['shift']);
   const nitroOn = isNFS(state) && state.nitro && state.nitro.active;
-  if (nitroOn) state.speedTarget = state.speedTarget * NITRO_SPEED_FACTOR + 1;
+  // nitro boosts the speed we are heading for, without touching the speed the player has set
+  const driveTarget = nitroOn ? state.speedTarget * NITRO_SPEED_FACTOR + 1 : state.speedTarget;
 
   if (ui.settings.steerMode === 'tilt') {
     // tilt the phone to steer (keyboard still works for testing on a computer)
@@ -255,9 +256,9 @@ function update() {
     if (ui.activeControls.right && ui.holdFrames % 12 === 0) moveRight(state, playSound);
   }
 
-  state.speed += (state.speedTarget - state.speed) * 0.12;
-  if (Math.abs(state.speedTarget - state.speed) < 0.001) {
-    state.speed = state.speedTarget;
+  state.speed += (driveTarget - state.speed) * 0.12;
+  if (Math.abs(driveTarget - state.speed) < 0.001) {
+    state.speed = driveTarget;
   }
 
   state.speed = Math.max(0, Math.min(nitroOn ? state.maxSpeed * NITRO_SPEED_FACTOR + 1 : state.maxSpeed, state.speed));

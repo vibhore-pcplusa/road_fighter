@@ -3,7 +3,7 @@ import { createPlayer } from './player.js';
 import { resetPowerups } from './powerups.js';
 import { resetRace } from './race.js';
 import { recalibrateTilt } from './tilt.js';
-import { playSound, stopBgMusic, playBgMusic } from '../audio/soundManager.js';
+import { playSound, stopBgMusic, playBgMusic, setMusicTrack } from '../audio/soundManager.js';
 import { setRoadOffset } from '../core/constants.js';
 
 export function resetToIdleScreen() {
@@ -84,6 +84,7 @@ export function startGame(mode = state.difficultyMode || 'easy') {
   ui.saveName = '';
 
   recalibrateTilt(); // current phone angle = straight ahead (tilt steering)
+  setMusicTrack(mode === 'nfs' ? 'nfs' : 'default'); // NFS Race has its own soundtrack
   playBgMusic();
 }
 
