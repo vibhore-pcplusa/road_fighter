@@ -28,6 +28,9 @@ export function drawRoad() {
 
 // "Controls Setup" shortcut shown above the dancing title, half the size of the title box.
 // Returns its rectangle in canvas coordinates (also used for tap detection in main.js).
+// the whole start menu (Controls Setup, title, mode buttons) sits this many px higher than centre
+const START_MENU_LIFT = 80;
+
 export function getControlsSetupRect() {
   const titleFontSize = 64, boxPadding = 30;
   ctx.save();
@@ -35,7 +38,7 @@ export function getControlsSetupRect() {
   const boxW = ctx.measureText("ROAD FIGHTER").width + boxPadding * 2;
   ctx.restore();
   const boxH = titleFontSize + boxPadding * 2;
-  const titleBoxY = H / 2 - 120 - titleFontSize / 2 - boxPadding;
+  const titleBoxY = H / 2 - START_MENU_LIFT - 120 - titleFontSize / 2 - boxPadding;
   const w = boxW / 2, h = boxH / 2;
   return { x: (W - w) / 2, y: titleBoxY - 28 - h, w, h };
 }
@@ -45,7 +48,7 @@ export function getControlsSetupRect() {
 export function getStartButtons() {
   const w = 312, h = 66, gap = 14;
   const x = (W - w) / 2;
-  const easyY = H / 2 - 10;
+  const easyY = H / 2 - START_MENU_LIFT - 10;
   const hardY = easyY + h + gap;
   const raceY = hardY + h + gap;
   const race3dY = raceY + h + gap;
@@ -69,7 +72,7 @@ export function drawStartScreen() {
   const title = "ROAD FIGHTER";
   const colors = ["#EA4335", "#4285F4", "#FBBC04", "#34A853", "#EA4335", "#4285F4", "#FBBC04", "#34A853", "#EA4335", "#4285F4", "#FBBC04", "#34A853"];
   const titleFontSize = 64;
-  const titleY = H / 2 - 120;
+  const titleY = H / 2 - START_MENU_LIFT - 120;
 
   ctx.font = `bold ${titleFontSize}px sans-serif`;
   ctx.textAlign = "center";

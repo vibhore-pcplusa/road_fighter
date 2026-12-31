@@ -35,6 +35,14 @@ function buildShared() {
   G.cone = new THREE.ConeGeometry(1, 2, 8);
   G.box = new THREE.BoxGeometry(1, 1, 1);
   G.oil = new THREE.CircleGeometry(1, 24);
+  G.plane = new THREE.PlaneGeometry(1, 1);
+  G.cone4 = new THREE.ConeGeometry(1, 1, 4);
+  G.wheelHi = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 20);
+  G.rimHi = new THREE.CylinderGeometry(0.25, 0.25, 0.32, 12);
+  G.pipe = new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8);
+  G.glowPlane = new THREE.PlaneGeometry(1.9, 3.8);
+  G.reflPlane = new THREE.PlaneGeometry(1.5, 5);
+  G.poolPlane = new THREE.PlaneGeometry(5.2, 5.2);
   M.wheel = mat(0x15151a);
   M.glass = mat(0x223344);
   M.head = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
@@ -140,65 +148,239 @@ function windowTexture(wu, hu, tint) {
   const px = 22; // pixels per world unit
   return canvasTexture(Math.round(wu * px), Math.round(hu * px), (c, w, h) => {
     c.fillStyle = '#0b0d1a'; c.fillRect(0, 0, w, h);
-    const cols = Math.max(2, Math.round(wu / 0.75)), rows = Math.round(hu / 0.95);
+    const cols = Math.max(2, Math.round(wu / 0.75)), rows = Math.max(2, Math.round(hu / 0.95));
     const cw = w / cols, rh = h / rows;
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const r = Math.random();
-      if (r < 0.52) continue; // dark window
-      c.fillStyle = r < 0.8 ? '#ffd88a' : r < 0.93 ? tint : '#a9e6ff';
+      if (r < 0.5) continue; // dark window
+      c.fillStyle = r < 0.78 ? '#ffd88a' : r < 0.92 ? tint : '#a9e6ff';
       c.fillRect(x * cw + cw * 0.18, y * rh + rh * 0.2, cw * 0.64, rh * 0.55);
     }
     c.fillStyle = tint; c.globalAlpha = 0.9; c.fillRect(0, 0, w, 3); // neon roof line
   });
 }
 
-function glowTexture(color) {
-  return canvasTexture(64, 64, (c, w, h) => {
+function radialTexture(color) {
+  return canvasTexture(64, 64, (c) => {
     const g = c.createRadialGradient(32, 32, 1, 32, 32, 32);
     g.addColorStop(0, color); g.addColorStop(0.35, color.replace('1)', '0.35)')); g.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = g; c.fillRect(0, 0, 64, 64);
   });
 }
 
-function beamTexture() {
-  return canvasTexture(64, 128, (c, w, h) => {
-    const g = c.createLinearGradient(0, h, 0, 0); // bottom = at the car, top = far ahead
-    g.addColorStop(0, 'rgba(255,244,200,0.55)'); g.addColorStop(1, 'rgba(255,244,200,0)');
+function fadeTexture(rgb) { // opaque at the top, fading to nothing at the bottom
+  return canvasTexture(32, 128, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, `rgba(${rgb},0.55)`); g.addColorStop(1, `rgba(${rgb},0)`);
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   });
 }
 
+function neonSignTexture(text, color) {
+  return canvasTexture(256, 96, (c, w, h) => {
+    c.fillStyle = '#07070f'; c.fillRect(0, 0, w, h);
+    c.shadowColor = color; c.shadowBlur = 18; c.strokeStyle = color; c.lineWidth = 5;
+    c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#ffffff'; c.font = 'bold 50px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, w / 2, h / 2 + 3);
+    c.shadowBlur = 8; c.fillStyle = color; c.fillText(text, w / 2, h / 2 + 3);
+  });
+}
+
+function skylineTexture() { // distant city + horizon glow, a backdrop that never moves
+  return canvasTexture(1024, 256, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(18,16,43,0)');
+    g.addColorStop(0.55, 'rgba(120,40,140,0.55)');
+    g.addColorStop(0.9, 'rgba(255,80,140,0.65)');
+    g.addColorStop(1, '#12102b');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    let x = 0;
+    while (x < w) {
+      const bw = 24 + Math.random() * 46, bh = 40 + Math.random() * 120;
+      c.fillStyle = '#0a0a1c'; c.fillRect(x, h - bh, bw, bh);
+      for (let wy = h - bh + 8; wy < h - 6; wy += 11) for (let wx2 = x + 5; wx2 < x + bw - 6; wx2 += 9) {
+        if (Math.random() < 0.28) { c.fillStyle = Math.random() < 0.7 ? '#ffd88a' : '#8fe3ff'; c.fillRect(wx2, wy, 4, 5); }
+      }
+      x += bw + 2 + Math.random() * 8;
+    }
+  });
+}
+
 const N = {}; // night-only resources, built the first time the NFS theme is used
-const BUILDING_KINDS = [
-  { w: 3.4, h: 6.5, tint: '#00e5ff' }, { w: 4.2, h: 11, tint: '#ff2bd6' }, { w: 3.0, h: 16, tint: '#ffd54a' }
-];
+const SIGN_WORDS = [['HOTEL', '#ff2bd6'], ['RAMEN', '#ffd54a'], ['ARCADE', '#00e5ff'], ['NITRO', '#ff6d00'], ['CLUB 99', '#b388ff'], ['PIZZA', '#ff5252'], ['MOTEL', '#69f0ae'], ['BAR', '#40c4ff']];
+// building archetypes: [width, height] pieces, each with its window texture
+const B_DIMS = { towerBase: [3.4, 12], towerTop: [2.2, 4], shop: [4.6, 5.5], slant: [3.4, 9], board: [3.8, 8] };
+const B_TINTS = ['#00e5ff', '#ff2bd6', '#ffd54a'];
 
 function buildNight() {
   N.road = nightRoadTexture();
   N.road.repeat.set(1, 600 / 4);
-  N.bTex = BUILDING_KINDS.map((k) => windowTexture(k.w, k.h, k.tint));
-  N.bMat = N.bTex.map((t) => new THREE.MeshBasicMaterial({ map: t }));
+  N.bMat = {};
+  for (const [k, [w, h]] of Object.entries(B_DIMS)) {
+    N.bMat[k] = B_TINTS.map((t) => new THREE.MeshBasicMaterial({ map: windowTexture(w, h, t) }));
+  }
   N.bRoof = new THREE.MeshBasicMaterial({ color: 0x0b0d1a });
-  N.lampGlow = glowTexture('rgba(255,214,130,1)');
+  N.roofBox = mat(0x20222e);
+  N.red = new THREE.MeshBasicMaterial({ color: 0xff3030 });
+  N.store = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
+  N.signs = SIGN_WORDS.map(([t, c]) => new THREE.MeshBasicMaterial({ map: neonSignTexture(t, c) }));
+  N.lampGlow = radialTexture('rgba(255,214,130,1)');
+  N.pool = new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,214,130,1)'), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+  N.soft = radialTexture('rgba(255,255,255,1)');
   N.pole = mat(0x2a2d3a);
-  N.head = new THREE.MeshBasicMaterial({ color: 0xfff2c4 });
+  N.lampHead = new THREE.MeshBasicMaterial({ color: 0xfff2c4 });
   N.flameMat = new THREE.MeshBasicMaterial({ color: 0x66e0ff, transparent: true, opacity: 0.9, depthWrite: false });
   N.flameCore = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
-  N.beamTex = beamTexture();
+  N.beamTex = fadeTexture('255,244,200');
+  N.reflRed = new THREE.MeshBasicMaterial({ map: fadeTexture('255,40,40'), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending });
   N.neonCyan = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
   N.neonPink = new THREE.MeshBasicMaterial({ color: 0xff2bd6 });
   N.streakMat = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.0, depthWrite: false });
+  // car parts
+  N.tire = new THREE.MeshPhongMaterial({ color: 0x0c0c10, shininess: 12 });
+  N.rim = new THREE.MeshPhongMaterial({ color: 0xdfe6ea, shininess: 120, specular: 0xffffff });
+  N.glass = new THREE.MeshPhongMaterial({ color: 0x0a1222, shininess: 140, specular: 0x8899cc });
+  N.dark = new THREE.MeshPhongMaterial({ color: 0x15161c, shininess: 60 });
+  N.chrome = new THREE.MeshPhongMaterial({ color: 0xcfd8dc, shininess: 140, specular: 0xffffff });
+  N.white = new THREE.MeshPhongMaterial({ color: 0xf4f4f4, shininess: 80 });
+  N.tail = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  N.tailHot = new THREE.MeshBasicMaterial({ color: 0xffb0a0 });
+  N.headlamp = new THREE.MeshBasicMaterial({ color: 0xfff6d8 });
+  N.paint = new Map();
+  N.geo = {};
+}
+
+// ----- NFS cars: sleek extruded bodies with rims, spoiler, glowing tail-lights -----
+const CAR_STYLES = {
+  sport:  { L: 1.85, hood: 0.60, belt: 0.76, roof: 1.12, cf: 0.30, cr: -0.95, spoiler: true },
+  muscle: { L: 1.95, hood: 0.72, belt: 0.82, roof: 1.22, cf: 0.25, cr: -0.85, spoiler: true, scoop: true, stripes: true },
+  hatch:  { L: 1.60, hood: 0.68, belt: 0.84, roof: 1.42, cf: 0.45, cr: -1.30 },
+  sedan:  { L: 1.90, hood: 0.66, belt: 0.82, roof: 1.30, cf: 0.35, cr: -1.05 },
+  van:    { L: 1.90, hood: 0.70, belt: 0.90, roof: 1.90, cf: 0.80, cr: -1.80 }
+};
+
+function extrudeProfile(pts, depth, bevel) {
+  const sh = new THREE.Shape();
+  pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
+  sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
+  g.rotateY(Math.PI / 2);          // profile x (front +) -> world -z, depth -> world x
+  g.translate(-depth / 2, 0, 0);
+  return g;
+}
+
+function carGeometry(style) {
+  if (N.geo[style]) return N.geo[style];
+  const st = CAR_STYLES[style], L = st.L;
+  const body = extrudeProfile([
+    [-L, 0.28], [L, 0.28], [L + 0.03, 0.52], [L - 0.2, st.hood], [st.cf + 0.4, st.belt],
+    [st.cr - 0.4, st.belt], [-L + 0.2, st.belt - 0.04], [-L - 0.03, 0.55]
+  ], 1.42, 0.06);
+  const cabin = extrudeProfile([
+    [st.cf + 0.42, st.belt - 0.02], [st.cf - 0.3, st.roof], [st.cr + 0.3, st.roof], [st.cr - 0.42, st.belt - 0.02]
+  ], 1.18, 0.035);
+  N.geo[style] = { body, cabin };
+  return N.geo[style];
+}
+
+function paintMat(color) {
+  let m = N.paint.get(color);
+  if (!m) { m = new THREE.MeshPhongMaterial({ color, shininess: 110, specular: 0x777777 }); N.paint.set(color, m); }
+  return m;
+}
+
+function makeNFSCar(color, style, opts = {}) {
+  const st = CAR_STYLES[style] || CAR_STYLES.sport, L = st.L;
+  const geo = carGeometry(style in CAR_STYLES ? style : 'sport');
+  const paint = paintMat(color);
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geo.body, paint));
+  g.add(new THREE.Mesh(geo.cabin, N.glass));
+  const roofLen = (st.cf - 0.3) - (st.cr + 0.3);
+  const roof = new THREE.Mesh(G.box, paint); roof.scale.set(1.2, 0.07, roofLen); roof.position.set(0, st.roof + 0.015, -((st.cf - 0.3) + (st.cr + 0.3)) / 2); g.add(roof);
+  // wheels with bright rims
+  for (const [x, z] of [[-0.74, -(L - 0.62)], [0.74, -(L - 0.62)], [-0.74, L - 0.62], [0.74, L - 0.62]]) {
+    const w = new THREE.Group();
+    const tire = new THREE.Mesh(G.wheelHi, N.tire); w.add(tire);
+    const rim = new THREE.Mesh(G.rimHi, N.rim); rim.position.x = x < 0 ? -0.02 : 0.02; w.add(rim);
+    w.rotation.z = Math.PI / 2; w.position.set(x, 0.38, z); g.add(w);
+  }
+  // lights: wide tail-light bar + hot centre, headlamps
+  const bar = new THREE.Mesh(G.box, N.tail); bar.scale.set(1.2, 0.12, 0.05); bar.position.set(0, 0.62, L + 0.07); g.add(bar);
+  const hot = new THREE.Mesh(G.box, N.tailHot); hot.scale.set(0.5, 0.05, 0.06); hot.position.set(0, 0.62, L + 0.08); g.add(hot);
+  for (const x of [-0.5, 0.5]) {
+    const hl = new THREE.Mesh(G.box, N.headlamp); hl.scale.set(0.34, 0.1, 0.05); hl.position.set(x, 0.58, -(L + 0.06)); g.add(hl);
+    const ex = new THREE.Mesh(G.pipe, N.chrome); ex.rotation.x = Math.PI / 2; ex.position.set(x * 0.8, 0.32, L + 0.1); g.add(ex);
+  }
+  if (st.spoiler) {
+    const wing = new THREE.Mesh(G.box, N.dark); wing.scale.set(1.5, 0.06, 0.42); wing.position.set(0, st.belt + 0.3, L - 0.4); g.add(wing);
+    for (const x of [-0.5, 0.5]) { const post = new THREE.Mesh(G.box, N.dark); post.scale.set(0.07, 0.3, 0.1); post.position.set(x, st.belt + 0.14, L - 0.4); g.add(post); }
+  }
+  if (st.scoop) { const sc = new THREE.Mesh(G.box, N.dark); sc.scale.set(0.5, 0.12, 0.7); sc.position.set(0, st.hood + 0.1, -(st.cf + 0.95)); g.add(sc); }
+  if (st.stripes) {
+    for (const x of [-0.16, 0.16]) {
+      const r = new THREE.Mesh(G.box, N.white); r.scale.set(0.13, 0.012, roofLen); r.position.set(x, st.roof + 0.058, -((st.cf - 0.3) + (st.cr + 0.3)) / 2); g.add(r);
+      const t = new THREE.Mesh(G.box, N.white); t.scale.set(0.13, 0.012, 0.9); t.position.set(x, st.belt - 0.015, L - 0.62); g.add(t);
+    }
+  }
+  // neon underglow + red tail-light reflection on the wet road
+  const glowColor = opts.glow !== undefined ? opts.glow : color;
+  const ug = new THREE.Mesh(G.glowPlane, new THREE.MeshBasicMaterial({ color: glowColor, map: N.soft, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+  ug.rotation.x = -Math.PI / 2; ug.position.y = 0.05; ug.scale.set(1.5, L / 1.9 * 1.25, 1); g.add(ug); // soft neon pool of light under the car
+  const refl = new THREE.Mesh(G.reflPlane, N.reflRed);
+  refl.rotation.x = -Math.PI / 2; refl.position.set(0, 0.06, L + 2.7); g.add(refl);
+  return g;
+}
+
+const TRAFFIC_STYLES = { red: 'hatch', blue: 'sedan', green: 'van', yellow: 'hatch' };
+const TRAFFIC_COLORS = { red: 0xb0232a, blue: 0x2159b8, green: 0x2a8a4a, yellow: 0xe0b020 };
+
+// ----- NFS buildings -----
+function neonSign(idx, w, h) {
+  const m = new THREE.Mesh(G.plane, N.signs[idx % N.signs.length]);
+  m.scale.set(w, h, 1);
+  return m;
 }
 
 function makeBuilding(t) {
-  const kind = BUILDING_KINDS[hash(String(t.sprite) + Math.round(t.y / 7)) % BUILDING_KINDS.length];
-  const idx = BUILDING_KINDS.indexOf(kind);
+  const hh = hash(String(t.sprite) + Math.round(t.y / 7));
+  const arch = hh % 4, tint = (hh >> 3) % 3;
   const g = new THREE.Group();
-  const b = new THREE.Mesh(G.box, [N.bMat[idx], N.bMat[idx], N.bRoof, N.bRoof, N.bMat[idx], N.bMat[idx]]);
-  b.scale.set(kind.w, kind.h, kind.w);
-  b.position.y = kind.h / 2;
-  g.add(b);
-  g.userData.half = kind.w / 2;
+  // the road-facing side of a building is its +x side (the whole building is turned around on the right-hand side)
+  const box = (mk, w, h, d, y) => {
+    const b = new THREE.Mesh(G.box, [N.bMat[mk][tint], N.bMat[mk][tint], N.bRoof, N.bRoof, N.bMat[mk][tint], N.bMat[mk][tint]]);
+    b.scale.set(w, h, d); b.position.y = y; g.add(b); return b;
+  };
+  let half = 1.7;
+  if (arch === 0) { // stepped tower with antenna
+    const [bw, bh] = B_DIMS.towerBase, [tw, th] = B_DIMS.towerTop;
+    box('towerBase', bw, bh, bw, bh / 2); box('towerTop', tw, th, tw, bh + th / 2);
+    const mast = new THREE.Mesh(G.trunk, N.pole); mast.scale.set(0.22, 3.2, 0.22); mast.position.y = bh + th + 1.4; g.add(mast);
+    const beacon = new THREE.Mesh(G.sphere, N.red); beacon.scale.setScalar(0.18); beacon.position.y = bh + th + 3.1; beacon.userData.beacon = true; g.add(beacon);
+    half = bw / 2;
+  } else if (arch === 1) { // shop with a lit storefront and a neon sign
+    const [bw, bh] = B_DIMS.shop;
+    box('shop', bw, bh, bw, bh / 2);
+    const store = new THREE.Mesh(G.plane, N.store); store.scale.set(bw * 0.86, 1.3, 1); store.rotation.y = Math.PI / 2; store.position.set(bw / 2 + 0.03, 0.9, 0); g.add(store);
+    const sign = neonSign(hh >> 5, 3.0, 1.15); sign.rotation.y = Math.PI / 2; sign.position.set(bw / 2 + 0.05, 2.3, 0); g.add(sign);
+    for (let i = 0; i < 2; i++) { const ac = new THREE.Mesh(G.box, N.roofBox); ac.scale.set(0.9, 0.5, 0.9); ac.position.set(-0.5 + i * 1.1, bh + 0.25, (i ? 1 : -1) * 0.8); g.add(ac); }
+    half = bw / 2;
+  } else if (arch === 2) { // tower with a pyramid roof
+    const [bw, bh] = B_DIMS.slant;
+    box('slant', bw, bh, bw, bh / 2);
+    const roof = new THREE.Mesh(G.cone4, N.bRoof); roof.scale.set(bw * 0.78, 2.2, bw * 0.78); roof.rotation.y = Math.PI / 4; roof.position.y = bh + 1.1; g.add(roof);
+    const sign = neonSign(hh >> 5, 2.4, 0.9); sign.rotation.y = Math.PI / 2; sign.position.set(bw / 2 + 0.05, 3.2, 0); g.add(sign);
+    half = bw / 2;
+  } else { // rooftop billboard
+    const [bw, bh] = B_DIMS.board;
+    box('board', bw, bh, bw, bh / 2);
+    for (const z of [-1.2, 1.2]) { const post = new THREE.Mesh(G.box, N.pole); post.scale.set(0.12, 1.6, 0.12); post.position.set(0, bh + 0.8, z); g.add(post); }
+    const bb = neonSign(hh >> 5, 3.4, 1.4); bb.rotation.y = Math.PI / 2; bb.position.set(0.1, bh + 2.1, 0); g.add(bb);
+    const bb2 = neonSign(hh >> 5, 3.4, 1.4); bb2.rotation.y = -Math.PI / 2; bb2.position.set(-0.1, bh + 2.1, 0); g.add(bb2);
+    half = bw / 2;
+  }
+  g.userData.half = half;
   return g;
 }
 
@@ -206,9 +388,10 @@ function makeLamp() {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(G.trunk, N.pole); pole.scale.set(0.5, 4.2, 0.5); pole.position.y = 2.3; g.add(pole);
   const arm = new THREE.Mesh(G.box, N.pole); arm.scale.set(1.1, 0.1, 0.1); arm.position.set(-0.5, 4.7, 0); g.add(arm);
-  const lamp = new THREE.Mesh(G.sphere, N.head); lamp.scale.set(0.22, 0.12, 0.22); lamp.position.set(-1.0, 4.62, 0); g.add(lamp);
+  const lamp = new THREE.Mesh(G.sphere, N.lampHead); lamp.scale.set(0.22, 0.12, 0.22); lamp.position.set(-1.0, 4.62, 0); g.add(lamp);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: N.lampGlow, depthWrite: false, blending: THREE.AdditiveBlending }));
   glow.scale.set(4.5, 4.5, 1); glow.position.set(-1.0, 4.5, 0); g.add(glow);
+  const pool = new THREE.Mesh(G.poolPlane, N.pool); pool.rotation.x = -Math.PI / 2; pool.position.set(-1.1, 0.07, 0); g.add(pool); // light pool on the road
   return g;
 }
 
@@ -340,7 +523,7 @@ function init() {
 }
 
 let carKey = '';
-let kerbDayMat = null, stars = null;
+let kerbDayMat = null, stars = null, skyline = null;
 function buildNightObjects() {
   // stars
   const n = 260, pos = new Float32Array(n * 3);
@@ -351,6 +534,10 @@ function buildNightObjects() {
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.9, sizeAttenuation: false, fog: false }));
   scene.add(stars);
+  // distant skyline and horizon glow (a fixed backdrop)
+  skyline = new THREE.Mesh(new THREE.PlaneGeometry(150, 46), new THREE.MeshBasicMaterial({ map: skylineTexture(), transparent: true, depthWrite: false, fog: false }));
+  skyline.position.set(0, 17, -102); skyline.renderOrder = -1;
+  scene.add(skyline);
   // nitro flames
   flameGroup = new THREE.Group();
   for (const x of [-0.45, 0.45]) {
@@ -387,6 +574,7 @@ function applyTheme(name) {
   roadMesh.material.map = roadTex; roadMesh.material.needsUpdate = true;
   if (kerbDayMat) { kerbL.material = night ? N.neonCyan : kerbDayMat; kerbR.material = night ? N.neonPink : kerbDayMat; }
   if (stars) stars.visible = night;
+  if (skyline) skyline.visible = night;
   if (!night) { flameGroup && (flameGroup.visible = false); beamMesh && (beamMesh.visible = false); streaks.forEach((m) => { m.visible = false; }); }
   // drop cached scenery so it is rebuilt in the new style
   for (const k of ['trees', 'rivals']) { for (const m of maps[k].values()) scene.remove(m); maps[k].clear(); }
@@ -452,11 +640,12 @@ export function render3D() {
   roadTex.offset.y = ((state.distance * 10 * ZS) / 4) % 1;
 
   // player car
-  const wantKey = state.selectedCar || 'mycar';
+  const wantKey = (state.selectedCar || 'mycar') + (nfs ? ':nfs' : '');
   if (carKey !== wantKey) {
     carKey = wantKey;
     while (playerCar.children.length) playerCar.remove(playerCar.children[0]);
-    playerCar.add(makeCar(CAR_COLORS[wantKey === 'mycar' ? 'mycar' : wantKey] || CAR_COLORS.mycar));
+    const col = CAR_COLORS[(state.selectedCar || 'mycar') === 'mycar' ? 'mycar' : state.selectedCar] || CAR_COLORS.mycar;
+    playerCar.add(nfs ? makeNFSCar(col, 'sport', { glow: 0x00e5ff }) : makeCar(col));
   }
   playerCar.position.set(px, 0, 0);
   playerCar.rotation.y = -(p.targetX - p.x) * 0.0018;  // lean into the lane change
@@ -507,7 +696,7 @@ export function render3D() {
       const lamp = !m.userData.half;
       const off = lamp ? ROAD_W / 2 + 0.9 : ROAD_W / 2 + 1.1 + m.userData.half + (hash(String(tr.sprite)) % 14) / 10;
       m.position.set(side * off, 0, wz(tr.y + tr.height / 2));
-      if (lamp) m.rotation.y = side < 0 ? Math.PI : 0; // lamp arm reaches over the road
+      m.rotation.y = lamp ? (side < 0 ? Math.PI : 0) : (side < 0 ? 0 : Math.PI); // lamp arm / signs face the road
     } else {
       const off = 5.7 + (hash(String(tr.sprite)) % 30) / 10;
       m.position.set(side * off, 0, wz(tr.y + tr.height / 2));
@@ -516,10 +705,7 @@ export function render3D() {
 
   // NFS rivals: ghost racers positioned by how far ahead / behind they are
   syncList(maps.rivals, nfs ? (state.rivals || []) : [], (r) => {
-    const g = makeCar(r.color);
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 3.6), new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.22, depthWrite: false }));
-    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.05; g.add(glow); // neon underglow
-    return g;
+    return makeNFSCar(r.color, r.style || 'sport', { glow: r.color }); // gloss paint, rims, neon underglow
   }, (m, r) => {
     const z = (state.distance - r.dist) * 10 * ZS;
     m.position.set(wx(r.x), 0, z);
@@ -532,8 +718,9 @@ export function render3D() {
       const m = new THREE.Mesh(G.oil, M.oil); m.rotation.x = -Math.PI / 2; m.scale.set(1.5, 0.9, 1);
       const g = new THREE.Group(); m.position.y = 0.04; g.add(m); return g;
     }
+    if (nfs) return makeNFSCar(TRAFFIC_COLORS[o.carColor] || TRAFFIC_COLORS.red, TRAFFIC_STYLES[o.carColor] || 'sedan', { glow: 0x000000 });
     return makeCar(CAR_COLORS[o.carColor] || CAR_COLORS.red);
-  }, (m, o) => m.position.set(wx(o.x), 0, wz(o.y + o.height / 2)), (o) => o.type + ':' + (o.carColor || ''));
+  }, (m, o) => m.position.set(wx(o.x), 0, wz(o.y + o.height / 2)), (o) => o.type + ':' + (o.carColor || '') + (nfs ? 'n' : ''));
 
   syncList(maps.coins, state.coins, (c) => {
     const m = new THREE.Mesh(G.coin, new THREE.MeshLambertMaterial({ color: new THREE.Color(c.color || '#ffd700'), emissive: new THREE.Color(c.color || '#ffd700'), emissiveIntensity: 0.35 }));

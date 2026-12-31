@@ -16,16 +16,16 @@ export const NITRO_SPEED_FACTOR = 1.45;
 const PX_PER_METRE = 10;
 
 const GRID = [
-  { name: 'VIPER', color: 0xd32f2f, lane: 0, start: 6, f: 1.015 },
-  { name: 'NOVA', color: 0x1e63d6, lane: 2, start: 6, f: 0.99 },
-  { name: 'GHOST', color: 0x9c27b0, lane: 1, start: 18, f: 1.03 },
-  { name: 'RAZOR', color: 0x00bcd4, lane: 0, start: 28, f: 0.965 },
-  { name: 'BLAZE', color: 0xff6d00, lane: 2, start: 28, f: 1.0 }
+  { name: 'VIPER', style: 'muscle', color: 0xd32f2f, lane: 0, start: 6, f: 1.015 },
+  { name: 'NOVA', style: 'sport', color: 0x1e63d6, lane: 2, start: 6, f: 0.99 },
+  { name: 'GHOST', style: 'sport', color: 0x9c27b0, lane: 1, start: 18, f: 1.03 },
+  { name: 'RAZOR', style: 'muscle', color: 0x00bcd4, lane: 0, start: 28, f: 0.965 },
+  { name: 'BLAZE', style: 'sport', color: 0xff6d00, lane: 2, start: 28, f: 1.0 }
 ];
 
 export function initNFS(state) {
   state.rivals = GRID.map((g, i) => ({
-    name: g.name, color: g.color, lane: g.lane, f: g.f,
+    name: g.name, style: g.style, color: g.color, lane: g.lane, f: g.f,
     dist: g.start, x: lanes[g.lane], finished: false, finishAt: 0,
     nextWeave: 120 + i * 47
   }));
