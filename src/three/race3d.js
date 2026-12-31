@@ -819,15 +819,15 @@ function drawPlayerRank() {
   const p = state.player;
   if (!p || !p.alive) return;
   const pos = state.nfsPos || 1, total = (state.rivals ? state.rivals.length : 5) + 1;
-  const pt = projectToCanvas(p.x, pcy, 2.7);
+  const pt = projectToCanvas(p.x, pcy, 0.2); // behind the car, below the bonnet
   const first = pos === 1;
   ctx.save();
-  ctx.translate(pt.x, pt.y - 34);
+  ctx.translate(pt.x, pt.y + 78);
   const bw = 112, bh = 56;
   ctx.fillStyle = first ? 'rgba(255,193,7,0.95)' : 'rgba(10,14,34,0.8)';
   ctx.strokeStyle = first ? '#fff' : '#00e5ff'; ctx.lineWidth = 3;
   drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 16); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-9, bh / 2); ctx.lineTo(0, bh / 2 + 10); ctx.lineTo(9, bh / 2); ctx.closePath(); ctx.fill(); // pointer to the car
+  ctx.beginPath(); ctx.moveTo(-9, -bh / 2); ctx.lineTo(0, -bh / 2 - 10); ctx.lineTo(9, -bh / 2); ctx.closePath(); ctx.fill(); // pointer to the car
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = first ? '#1b1b1b' : '#ffffff';
   ctx.font = 'bold 40px sans-serif';
