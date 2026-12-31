@@ -160,7 +160,7 @@ function render() {
     if (raceOn) { drawRaceHUD(images); drawRaceCountdown(); }
     renderCanvasControls(controlImgs);
   }
-  setGameOverlaysVisible(!idleStart);
+  setGameOverlaysVisible(!idleStart && !isNFS(state)); // NFS Race has no gun button
   updateMissileButton();
   drawSteerHint();
 
@@ -324,7 +324,7 @@ function update() {
 
   if (state.distance >= state.lastAmmoDistance + 200) {
     state.lastAmmoDistance += 200;
-    spawnAmmo(state);
+    if (!isNFS(state)) spawnAmmo(state); // no ammo pickups in NFS Race
   }
 
   const distanceScore = Math.floor(state.distance);

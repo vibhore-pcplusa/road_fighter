@@ -54,11 +54,13 @@ export function spawnPowerup(state) {
   // laser pickups are 30% rarer (weight 0.30 -> 0.21); shield/missile weights unchanged
   const wShield = 0.35, wLaser = 0.30 * 0.7, wMissile = 0.35;
   const r = Math.random() * (wShield + wLaser + wMissile);
-  const type = r < wShield ? 'shield' : r < wShield + wLaser ? 'laser' : 'missile';
+  let type = r < wShield ? 'shield' : r < wShield + wLaser ? 'laser' : 'missile';
+  if (state.difficultyMode === 'nfs') type = 'shield'; // NFS Race: only the shield pickup, no weapons
   state.powerups.push({ lane, x: lanes[lane], y: -60, r: 46, type });
 }
 
 export function launchMissile(state) {
+  if (state.difficultyMode === 'nfs') return; // no missiles in NFS Race
   if (state.raceCountdown > COUNTDOWN_GO) return; // still on the start line
   if (!state.running || state.paused || !state.player.alive) return;
   if (state.missiles <= 0) return;

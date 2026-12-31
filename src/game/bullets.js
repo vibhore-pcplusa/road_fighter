@@ -6,6 +6,7 @@ import { destroyObstacle } from './powerups.js';
 import { COUNTDOWN_GO } from './raceConfig.js';
 
 export function shootBullet(state, ui) {
+  if (state.difficultyMode === 'nfs') return; // no shooting in NFS Race
   if (!state.running || state.paused || !state.player.alive) return;
   if (state.raceCountdown > COUNTDOWN_GO) return; // still on the start line
   if (state.frames - (ui.lastShotFrame || -Infinity) < gameConfig.GUN_COOLDOWN_FRAMES) return;
